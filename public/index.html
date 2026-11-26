@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101a22">
+<title>Mesa de juego</title>
+<style>
+:root{color-scheme:dark;--bg:#101a22;--panel:#17262f;--line:#33464e;--ink:#f5f2e9;--muted:#b4c5c8;--gold:#ffd482;--teal:#a5e6da}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#203945,var(--bg) 60%);color:var(--ink);font:1rem system-ui,sans-serif;min-height:100vh}main{max-width:850px;padding:24px 16px 60px;margin:auto}header{padding:16px 0 26px;border-bottom:1px solid var(--line);margin-bottom:24px;display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}header p{color:var(--teal);letter-spacing:.13em;font-size:.875rem;text-transform:uppercase;margin:0}h1{font:clamp(2.8rem,10vw,5rem)/1 Georgia,serif;margin:8px 0 0}h2{margin:0 0 10px;font:2rem Georgia,serif}h3,p{margin:0 0 12px}p,small{color:var(--muted)}small{font-size:.875rem}section,details{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px}button,input{font:inherit;border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-height:44px}button{background:#243840;color:var(--ink);cursor:pointer;font-weight:650}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--gold);color:#221909;border-color:var(--gold)}input{background:#101c24;color:var(--ink);width:100%;min-width:0}input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}label{display:grid;gap:5px;font-size:.875rem;color:var(--muted)}.names,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.player{padding:14px 0;border-top:1px solid var(--line)}.player h3{margin:0 0 8px;overflow-wrap:anywhere}.fields{grid-template-columns:repeat(3,minmax(0,1fr))}.muted{color:var(--muted)}.score{color:var(--gold);font-variant-numeric:tabular-nums}.rounds{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.rounds button[aria-current]{border-color:var(--teal);color:var(--teal)}.error{margin-top:12px;color:#ffae9e}.error:empty{display:none}summary{cursor:pointer;font-weight:650}details p{margin-top:12px}a{color:var(--teal)}ol{padding-left:24px;margin-bottom:0}li{padding:5px 0;overflow-wrap:anywhere}.history{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.status{margin-bottom:12px} .counter{max-width:235px;margin:10px 0} @media(min-width:680px){.board{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}}
+[hidden]{display:none!important}
+.catalog{animation:appear .45s ease-out both}.catalog-heading{margin:20px 0 28px}.catalog-heading h1{margin:0 0 12px}.catalog-heading p{margin:0}.catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tile{position:relative;display:flex;flex-direction:column;justify-content:end;gap:6px;min-height:175px;overflow:hidden;padding:16px;margin:0;text-align:left;isolation:isolate;border-radius:18px;background:#26323e;color:var(--ink);animation:appear .5s ease-out both;transition:transform .2s,border-color .2s,box-shadow .2s}.tile:nth-child(2){animation-delay:.07s}.tile:nth-child(3){animation-delay:.14s}.tile:nth-child(4){animation-delay:.21s}.tile strong{font:clamp(1.35rem,5vw,2rem) Georgia,serif}.tile small{color:#e3e4ea}.tile.enabled{grid-column:1/-1;min-height:320px;background:linear-gradient(145deg,#183c47,#131d25 70%);padding:22px}.tile.enabled:hover,.tile.enabled:focus-visible{transform:translateY(-4px);border-color:var(--gold);box-shadow:0 14px 30px #0007}.tile.enabled:active{transform:scale(.98)}.tile.enabled strong{font-size:clamp(2.3rem,7vw,3.4rem)}.tile.enabled small{color:var(--gold)}.tile .cover{position:absolute;right:0;top:0;height:100%;width:62%;object-fit:contain;object-position:right center;z-index:-2;transition:transform .4s ease}.tile.enabled:hover .cover{transform:scale(1.045)}.tile.enabled::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#131d25 15%,transparent 69%),linear-gradient(0deg,#131d25 0%,transparent 51%);z-index:-1}.tile .art{position:absolute;right:12px;top:13px;font-size:3.1rem;line-height:1;filter:drop-shadow(0 5px 5px #0005)}.tile.domino{background:linear-gradient(155deg,#315749,#203130)}.tile.uno{background:linear-gradient(155deg,#672d42,#392735)}.tile.parques{background:linear-gradient(155deg,#47426b,#202839)}@keyframes appear{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}@media(min-width:650px){.catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tile .art{font-size:4rem}}@media(max-width:520px){.tile.enabled{min-height:290px}.tile .cover{width:85%;height:80%;top:-10px}.tile.enabled::after{background:linear-gradient(0deg,#131d25 10%,transparent 72%)}}@media(prefers-reduced-motion:reduce){.catalog,.tile,.tile .cover{animation:none;transition:none}}
+.tile.enabled{min-height:385px;padding:clamp(20px,5vw,38px);border-color:#ad8658;background:#0a2033;box-shadow:0 20px 55px #020c1690}
+.seascape,.sea-glints{position:absolute;pointer-events:none;inset:-5%;z-index:-4}
+.seascape{background:url(oceano.webp) center 48%/cover;animation:sailing 12s ease-in-out infinite alternate}
+.sea-glints{z-index:-3;background:radial-gradient(ellipse at center,#ffdf98 1px,transparent 3px) 14% 60%/83px 109px;opacity:.38;mask-image:linear-gradient(transparent,#000 60%,transparent);animation:spray 7s ease-in-out infinite alternate}
+.tile.enabled::after{background:linear-gradient(0deg,#03121cf2 0%,#04141c80 22%,transparent 54%)}
+.tile.enabled .cover{z-index:-2;inset:8% 5% auto auto;width:27%;height:auto;border-radius:12px;box-shadow:0 14px 30px #03121d77;animation:rock 5s ease-in-out infinite alternate}
+.tile.enabled strong{font-size:clamp(3rem,8vw,5rem);line-height:.98;color:#fff2d6;text-shadow:0 3px 12px #16242d}
+.tile.enabled small{margin-top:8px;border-radius:100px;background:#ffdb93;color:#282018;padding:9px 16px;width:fit-content;font-weight:700}
+@keyframes sailing{from{transform:scale(1.02) translate(-1%,0)}to{transform:scale(1.12) translate(1%,1.4%)}}
+@keyframes spray{to{transform:translate(15px,-18px);opacity:.18}}
+@keyframes rock{from{transform:translateY(0) rotate(3deg)}to{transform:translateY(-8px) rotate(-1deg)}}
+@media(max-width:520px){.tile.enabled{min-height:350px}.seascape{background-position:32% center}.tile.enabled .cover{width:29%;top:10%}}
+@media(prefers-reduced-motion:reduce){.seascape,.sea-glints,.tile.enabled .cover{animation:none}}
+.crew-card{background:#11212a;border:1px solid #41505a;padding:12px;border-radius:14px;display:grid;gap:9px}.crew-card img{width:100%;height:120px;object-fit:cover;object-position:50% 32%;border-radius:8px}.crew-card select{padding:9px;background:#16252d;color:inherit;border:1px solid #475963;border-radius:8px;max-width:100%;font:inherit}.mini{width:42px;height:42px;vertical-align:middle;object-fit:cover;border-radius:50%;margin-right:8px}.battle{background:#0e2631;color:#fff;max-width:min(92vw,500px);border:1px solid #a78353;border-radius:16px}.battle::backdrop{background:#06121ddd}.fleet{display:flex;flex-wrap:wrap;gap:14px;padding:14px 0}.fleet div{width:90px;text-align:center;overflow-wrap:anywhere}.fleet img{width:50px;border-radius:50%}.fleet span{display:block;font-size:2rem}.sunk span{animation:sink 2.4s forwards}.afloat span{animation:sail 1.4s alternate infinite}@keyframes sink{to{transform:translateY(8px) rotate(35deg);opacity:0}}@keyframes sail{to{transform:rotate(-7deg)}}@media(prefers-reduced-motion:reduce){.fleet span{animation:none}}
+button,summary,select,input{touch-action:manipulation}button,summary,select{min-height:46px}.tile *{pointer-events:none}.tile.enabled:active{transform:none}
+@media(hover:none){.tile.enabled:hover,.tile.enabled:focus-visible{transform:none}.tile.enabled:hover .cover{transform:none}}
+main{padding-bottom:100px}#guide-button{position:fixed;z-index:4;bottom:max(15px,env(safe-area-inset-bottom));right:16px;background:#ffd482;color:#241b10;box-shadow:0 4px 16px #0008;border-radius:30px}#guide-button b{border:2px solid;border-radius:50%;display:inline-grid;place-items:center;width:24px;height:24px}
+#guide{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(94vw,520px);max-height:84dvh;overflow:auto}#guide::backdrop{background:#06121ddd}.guide-head{display:flex;align-items:center;gap:12px;margin-bottom:18px}.guide-head img{width:68px;height:68px;border-radius:50%}.guide-head h2{font-size:1.55rem;margin:4px 0}.guide-head button{margin-left:auto;min-width:46px}.voice-switch{display:flex;align-items:center;gap:10px;margin:12px 0 20px}.voice-switch input{width:22px}.guide-head small{color:var(--gold)}#topics details{padding:10px;margin:8px 0}#topics summary{display:list-item;align-content:center}
+.rounds button[aria-pressed=true]{background:var(--gold);color:#17242d;border-color:var(--gold)}.trick-player,.place{display:flex;align-items:center;gap:12px;width:100%;margin:8px 0;text-align:left}.trick-player small,.place span{display:block}.place{justify-content:space-between;padding:12px;background:#203841;border-radius:10px}.podium{margin-bottom:16px}#dealer{font:inherit;padding:8px}.player details{margin:8px 0}.breakdown{margin-top:8px}
+</style>
+<link rel="stylesheet" href="batalla.css"><link rel="stylesheet" href="bitacora.css"></head>
+<body><main>
+<header id="game-header" hidden><div><p>Mesa de juego</p><h1>Skull King</h1></div><button type="button" id="catalog-home">Todos los juegos</button></header>
+<p id="storage" role="status" hidden></p>
+<div id="app"></div>
+<details id="scoring-help" hidden><summary>Cómo se calculan los puntos</summary>
+<p>Si aciertas una apuesta de una o más bazas, ganas 20 puntos por baza. Si fallas, pierdes 10 puntos por cada baza de diferencia. Una apuesta de cero suma 10 puntos por carta repartida si aciertas, o resta esa misma cantidad si fallas.</p>
+<p>Introduce los puntos de bonificación obtenidos. Se suman únicamente cuando aciertas tu apuesta. Para una alianza de Botín, registra sus puntos solo si ambas personas acertaron. Los ajustes de habilidades que apliquen aun si fallas se registran en «Ajuste de puntos».</p>
+<p><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener noreferrer">Reglamento del editor</a></p>
+</details>
+<button id="guide-button" type="button" aria-label="Ayuda de Skull King" hidden><b>!</b> Ayuda</button>
+<dialog id="guide" aria-labelledby="guide-title"><div class="guide-head"><img src="cronista.webp" alt=""><div><small>Narradora de Skull King</small><h2 id="guide-title">La Cronista del Faro</h2></div><button id="close-guide" aria-label="Cerrar ayuda">×</button></div>
+<nav class="guide-tabs"><button data-guide-tab="resumen">Cómo va la ronda</button><button data-guide-tab="cartas">Quién vence a quién</button><button data-guide-tab="puntos">Cómo se puntúa</button></nav><div data-guide-page="resumen"><h3>Cómo va la partida</h3><p id="guide-status"></p><button id="read-status">Escuchar resumen</button>
+<label class="voice-switch"><input type="checkbox" id="auto-voice"> Narrar las rondas en voz alta</label><small id="voice-info"></small></div><div data-guide-page="cartas" hidden><h3>Cartas · ¿Quién vence a quién?</h3><p>Elige una carta para consultar su efecto.</p><div id="card-guide"></div></div><div data-guide-page="puntos" hidden><h3>Reglas de la mesa</h3><div id="topics"></div><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener">Reglamento del editor</a></div></dialog></main>
+<link rel="stylesheet" href="sala.css"><script src="sala.js"></script><script src="bitacora.js"></script><script src="rondas.js"></script>
+<script>
+const games = {
+  skullKing: {
+    name: 'Skull King', rounds: 10, maxPlayers: 8,
+    score(round, { bid, won, bonus, adjustment }) {
+      if (bid === won) return (bid === 0 ? 10 * round : 20 * bid) + bonus + adjustment;
+      return (bid === 0 ? -10 * round : -10 * Math.abs(bid - won)) + adjustment;
+    }
+  }
+};
+const key = 'mesa-de-juego.v1';
+const app = document.querySelector('#app');
+let state = { matches: [], active: null };
+let storageWorks = true;
+try {
+  state = JSON.parse(localStorage.getItem(key)) ?? state;
+  localStorage.setItem(key, JSON.stringify(state));
+} catch {
+  storageWorks = false;
+  const warning = document.querySelector('#storage');
+  warning.hidden = false;
+  warning.textContent = 'El navegador bloqueó el guardado. Mantén esta pestaña abierta para conservar la partida.';
+}
+const save = () => {
+  if (!storageWorks) return;
+  try { localStorage.setItem(key, JSON.stringify(state)); }
+  catch {
+    const warning = document.querySelector('#storage');
+    warning.hidden = false;
+    warning.textContent = 'El navegador no pudo guardar el último cambio.';
+  }
+};
+const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const activeMatch = () => state.matches.find(match => match.id === state.active);
+const format = score => score > 0 ? '+' + score : String(score);
+let nameFields = ['', '', ''];
+let selectedGame = null;
+const upcomingGames = [
+  {name:'Dominó', theme:'domino', art:'🁢'},
+  {name:'UNO', theme:'uno', art:'🃏'},
+  {name:'Parqués', theme:'parques', art:'🎲'}
+];
+
+function showCatalog() {
+  preview?.pause();
+  selectedGame = null;
+  render();
+  window.scrollTo(0,0);
+  document.querySelector('#catalog-title').focus();
+}
+
+function catalog() {
+  app.innerHTML = `<div class="catalog"><div class="catalog-heading"><h1 id="catalog-title" tabindex="-1">Mesa de juego</h1><p></p></div><div class="catalog-grid">
+    <button type="button" class="tile enabled" data-game="skullKing"><span class="seascape" aria-hidden="true"></span><span class="sea-glints" aria-hidden="true"></span><strong>Skull King</strong><small>Entrar a la mesa</small></button>
+    ${upcomingGames.map(game => `<article class="tile ${game.theme}"><span class="art" aria-hidden="true">${game.art}</span><strong>${game.name}</strong><small>Próximamente</small></article>`).join('')}
+    </div></div>`;
+}
+document.querySelector('#catalog-home').onclick = showCatalog;
+let selectedRound = null;
+let addingAdjustment = false;
+
+function ranking(match) {
+  const game = games[match.game];
+  return match.names.map((name, index) => ({
+    index, name:playerLabel(match,index), total: match.results.reduce((sum, result, round) => sum + game.score(round + 1, result.players[index]), 0)
+  })).sort((a,b) => b.total-a.total);
+}
+function history() {
+  if (!state.matches.some(match => match.game === selectedGame)) return '';
+  return '<section><h2>Partidas guardadas</h2>' + state.matches.filter(match => match.game === selectedGame).reverse().map(match => {
+    const finished = match.results.length === games[match.game].rounds;
+    const date = new Date(match.created).toLocaleDateString('es-CO');
+    return '<div class="history"><div>' + escapeHTML(match.names.join(', ')) + '<br><small>' + date + ' · ' + (finished ? 'Finalizada' : match.results.length + '/10 rondas') + '</small></div><button type="button" data-open="' + match.id + '">' + (finished ? 'Ver' : 'Retomar') + '</button></div>';
+  }).join('') + '</section>';
+}
+const captains=['La Soga','El Corsario Mudo','Barbaluto','Inés Cruces','Madre Sal','Silas Cuervo','Jonás Sietefosas','Malavela'];
+// Audio files keep their original URLs; portrait selection determines the voice.
+const captainVoiceFiles = ['0.wav','7.wav','2.wav','1.wav','4.wav','3.wav','6.wav','5.wav'];
+const choices=Array.from({length:8},(_,i)=>({skin:i,alias:''}));
+let preview;
+function crewCard(name,i){
+  const {skin,alias}=choices[i];
+  return `<div class="crew-card"><button type="button" class="pick-portrait" data-pick="${i}"><img src="crew/${skin}.webp" alt=""><span>Elegir capitán</span></button><label>Jugador ${i+1}<input name="player" maxlength="32" required value="${escapeHTML(name)}" placeholder="Tu nombre"></label><label>Avatar<select data-skin="${i}">${captains.map((c,k)=>`<option value="${k}" ${k===skin?'selected':''}>${c}</option>`).join('')}</select></label><label>Apodo del avatar<input data-alias="${i}" maxlength="32" placeholder="${captains[skin]}" value="${escapeHTML(alias)}"></label><button type="button" data-listen="${i}">Escuchar voz</button></div>`;
+}
+function playerLabel(match,index){
+ const c=match.crew?.[index];
+ return c ? match.names[index]+' · '+(c.alias||captains[c.skin]) : match.names[index];
+}
+function setup() {
+  app.innerHTML = '<section><h2>Nueva partida</h2><p>Escribe los nombres de los jugadores en el orden en que están sentados. El primero reparte al empezar.</p><form id="setup"><div class="names">' +
+    nameFields.map(crewCard).join('') +
+    '</div><div class="actions"><button type="button" id="add" ' + (nameFields.length === games.skullKing.maxPlayers ? 'disabled' : '') + '>Agregar jugador</button><button type="button" id="remove" ' + (nameFields.length <= 2 ? 'disabled' : '') + '>Quitar último</button><button class="primary">Empezar partida</button></div><p class="error" role="alert"></p></form></section>' + history();
+  const form = document.querySelector('#setup');
+  form.oninput = e => {
+    const i=e.target.dataset.alias;
+    if(i!==undefined) choices[i].alias=e.target.value;
+  };
+  form.onchange = e => {
+    const i=e.target.dataset.skin;
+    if(i===undefined) return;
+    const skin=Number(e.target.value);
+    const other=choices.findIndex(c=>c.skin===skin);
+    if(other>=0) choices[other].skin=choices[i].skin;
+    choices[i].skin=skin;
+    preview?.pause();
+    for(const select of form.querySelectorAll('[data-skin]')){
+      const card=select.closest('.crew-card');
+      const assigned=choices[Number(select.dataset.skin)].skin;
+      select.value=String(assigned);
+      card.querySelector('img').src='crew/'+assigned+'.webp';
+      card.querySelector('[data-alias]').placeholder=captains[assigned];
+    }
+  };
+  form.onclick = e => {
+    const pick=e.target.closest('[data-pick]');
+    if(pick){pickCaptain(form,Number(pick.dataset.pick));return;}
+
+    const i=e.target.dataset.listen;
+    if(i===undefined) return;
+    preview?.pause();
+    preview=new Audio('crew/'+captainVoiceFiles[choices[i].skin]);
+    preview.play().catch(()=>{form.querySelector('.error').textContent='No se pudo reproducir el audio.'});
+  };
+  const values = () => new FormData(form).getAll('player');
+  document.querySelector('#add').onclick = () => { nameFields = [...values(), '']; setup(); formFocus(); };
+  document.querySelector('#remove').onclick = () => { nameFields = values().slice(0,-1); setup(); formFocus(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const names = values().map(name => name.trim());
+    if (names.some(name => !name) || new Set(names.map(name => name.toLocaleLowerCase('es'))).size !== names.length) {
+      form.querySelector('.error').textContent = 'Escribe un nombre distinto para cada jugador.';
+      return;
+    }
+    const match = {id: crypto.randomUUID(), game:selectedGame, created:Date.now(), names, crew:choices.slice(0,names.length).map(c=>({...c,alias:c.alias.trim()})), results:[], draft:null};
+    state.matches.push(match);
+    openMatch(match.id);
+    announceRound();
+  };
+}
+function formFocus() {
+  [...document.querySelectorAll('input[name="player"]')].at(-1)?.focus();
+}
+function openMatch(id) {
+  preview?.pause();
+  state.active = id;
+  selectedRound = null;
+  addingAdjustment = false;
+  save();
+  render();
+}
+function numberField(label,name,value,min,max,placeholder='0') {
+  return '<label>' + label + '<input type="number" step="1" name="' + name + '" value="' + escapeHTML(value ?? '') + '" placeholder="' + placeholder + '" min="' + min + '" max="' + max + '"></label>';
+}
+function render() {
+  document.querySelector('#guide-button').hidden = !selectedGame;
+  document.querySelector('#game-header').hidden = !selectedGame;
+  document.querySelector('#scoring-help').hidden = !selectedGame;
+  if (!selectedGame) { catalog(); return; }
+  const match = activeMatch();
+  if (!match) { setup(); return; }
+  const game = games[match.game];
+  const next = match.results.length + 1;
+  const round = selectedRound ?? next;
+  const complete = round > game.rounds;
+  const existing = match.results[round-1];
+  const saved = existing ?? (complete ? null : roundDraft(match));
+  const leaderboard = ranking(match);
+  const best = leaderboard[0].total;
+  const winners = leaderboard.filter(player => player.total === best).map(player => player.name);
+  const set = match.results.length === game.rounds;
+  const controls = '<section><h2>Clasificación</h2><p>' + match.results.length + ' de ' + game.rounds + ' rondas guardadas</p><ol>' + leaderboard.map(player => '<li data-standing>' + pennant(match.crew?.[player.index]?.skin??player.index) + '<span>'+ escapeHTML(player.name) + '</span> <strong class="score">' + player.total + ' pts</strong></li>').join('') + '</ol><nav aria-label="Rondas" class="rounds">' +
+    Array.from({length:Math.min(next,game.rounds)},(_,index) => '<button type="button" data-round="' + (index+1) + '" aria-label="Ronda ' + (index+1) + '"' + (round === index+1 ? ' aria-current="step"' : '') + '>' + (index+1) + '</button>').join('') +
+    '</nav><div class="actions"><button id="menu">Inicio y partidas</button></div></section>';
+  const result = complete ? '<section><h2>Podio final</h2><p>' + (winners.length === 1 ? 'Ganó ' : 'Empate entre ') + '<strong>' + escapeHTML(winners.join(', ')) + '</strong> con ' + best + ' puntos.</p>' + podium(match,leaderboard) + '<button class="primary" id="new">Nueva partida</button></section>' : '';
+  const entry = complete ? '' :
+    '<section><h2>Ronda ' + round + ' de ' + game.rounds + '</h2><p>' + round + ' ' + (round === 1 ? 'carta' : 'cartas') + ' por jugador · Reparte ' + escapeHTML(match.names[(round-1)%match.names.length]) + '</p><form id="score">' +
+    match.names.map((name,index) => {
+      const data = saved?.players[index] ?? {};
+      return '<div class="player"><h3>' + (match.crew ? '<img class="mini" alt="" src="crew/'+match.crew[index].skin+'.webp">' : '') + escapeHTML(playerLabel(match,index)) + (existing ? ' <span class="score">' + format(game.score(round,data)) + '</span>' : '') + '</h3><div class="fields">' +
+        numberField('Apuesta','bid',data.bid,0,round,'–') + numberField('Bazas ganadas','won',data.won,0,round,'–') + numberField('Bono (pts)','bonus',data.bonus,0,999) +
+        '</div>' + (addingAdjustment || data.adjustment ? '<div class="counter">' + numberField('Ajuste de puntos','adjustment',data.adjustment,-999,999) + '</div>' : '<input type="hidden" name="adjustment" value="0">') + '</div>';
+    }).join('') +
+    '<div class="counter">' + numberField(match.names.length === 2 ? 'Bazas anuladas o de la mano ficticia' : 'Bazas anuladas','unclaimed',saved?.unclaimed,0,round) +
+    '</div><small id="count" role="status"></small><div class="actions"><button class="primary">' + (existing ? 'Guardar corrección' : 'Guardar ronda') + '</button>' +
+    (addingAdjustment ? '' : '<button type="button" id="adjust">Mostrar ajustes</button>') +
+    (existing ? '<button type="button" id="back">' + (set ? 'Ver resultado final' : 'Volver a la ronda actual') + '</button>' : '') +
+    '</div><p class="error" role="alert"></p></form></section>';
+  app.innerHTML = '<div class="board"><div>' + result + entry + '</div>' + controls + '</div>';
+  document.querySelector('#menu').onclick = () => openMatch(null);
+  if (complete) { document.querySelector('#rematch').onclick=()=>rematch(match,Number(document.querySelector('#dealer').value)); document.querySelector('#new').onclick = () => openMatch(null); return; }
+  if(!existing && ['bids','live'].includes(saved.phase)){
+    liveRound(match,round,app.querySelector('.board > div'));
+    return;
+  }
+  const form = document.querySelector('#score');
+  const breakdown=addBonusPickers(form,saved,round);
+  function read() {
+    const values = new FormData(form);
+    const fields = ['bid','won','bonus','adjustment'].map(field => values.getAll(field));
+    return {phase:'review',players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
+  }
+  function track() {
+    const data = read();
+    const sum = data.players.reduce((total, player) => total + Number(player.won), Number(data.unclaimed));
+    document.querySelector('#count').textContent = 'Bazas registradas: ' + sum + ' de ' + round;
+    if (!existing) { match.draft = data; save(); }
+    return sum;
+  }
+  form.oninput = track;
+  const adjust = document.querySelector('#adjust');
+  if (adjust) adjust.onclick = () => {
+    form.querySelectorAll('input[type=hidden][name=adjustment]').forEach(hidden=>{
+      const group=document.createElement('div');group.className='counter';
+      group.innerHTML=numberField('Ajuste de puntos','adjustment',hidden.value,-999,999);
+      hidden.replaceWith(group);
+    });
+    adjust.remove();
+    form.querySelector('input[name=adjustment]').focus();
+  };
+  const back = document.querySelector('#back');
+  if (back) back.onclick = () => { selectedRound = null; render(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const data = read();
+    const error = form.querySelector('.error');
+    if (data.players.some(player => player.bid === '' || player.won === '')) { error.textContent = 'Completa la apuesta y las bazas ganadas de cada jugador.'; return; }
+    if (track() !== round) { error.textContent = 'Las bazas ganadas y las anuladas deben sumar ' + round + '.'; return; }
+    data.players = data.players.map(player => Object.fromEntries(Object.entries(player).map(([field,value]) => [field,field==="cards"?value:Number(value)])));
+    data.unclaimed = Number(data.unclaimed);
+    match.results[round-1] = data;
+    if (!existing) match.draft = null;
+    selectedRound = null;
+    save();
+    render();
+    if (!existing) battleResult(match,round,data);
+  };
+  track();
+}
+app.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button?.dataset.game && games[button.dataset.game]) {
+    selectedGame = button.dataset.game;
+    selectedRound = null;
+    addingAdjustment = false;
+    roomMenu();
+    window.scrollTo(0,0);
+    document.querySelector('#game-header h1').setAttribute('tabindex','-1');
+    document.querySelector('#game-header h1').focus();
+  }
+  if (button?.dataset.open) openMatch(button.dataset.open);
+  if (button?.dataset.round) {
+    selectedRound = Number(button.dataset.round);
+    render();
+  }
+});
+render();
+if(new URLSearchParams(location.search).has("sala")){selectedGame="skullKing";roomMenu(true);}
+</script>
+<script src="batalla.js"></script><script src="guia.js"></script></body></html>
