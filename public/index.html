@@ -89,6 +89,7 @@ const upcomingGames = [
 ];
 
 function showCatalog() {
+  const url=new URL(location.href);url.searchParams.delete("sala");url.hash="";window.history.replaceState(null,"",url);
   preview?.pause();
   selectedGame = null;
   render();
@@ -112,7 +113,7 @@ function ranking(match) {
     index, name:playerLabel(match,index), total: match.results.reduce((sum, result, round) => sum + game.score(round + 1, result.players[index]), 0)
   })).sort((a,b) => b.total-a.total);
 }
-function history() {
+function matchHistory() {
   if (!state.matches.some(match => match.game === selectedGame)) return '';
   return '<section><h2>Partidas guardadas</h2>' + state.matches.filter(match => match.game === selectedGame).reverse().map(match => {
     const finished = match.results.length === games[match.game].rounds;
@@ -137,7 +138,7 @@ let localWhiteRule='';
 function setup() {
   app.innerHTML = '<section><h2>Nueva partida</h2><p>Escribe los nombres de los jugadores en el orden en que están sentados. El primero reparte al empezar.</p><form id="setup"><div class="names">' +
     nameFields.map(crewCard).join('') +
-    '</div><div class="actions"><button type="button" id="add" ' + (nameFields.length === games.skullKing.maxPlayers ? 'disabled' : '') + '>Agregar jugador</button><button type="button" id="remove" ' + (nameFields.length <= 2 ? 'disabled' : '') + '>Quitar último</button><button class="primary">Empezar partida</button></div><p class="error" role="alert"></p></form></section>' + history();
+    '</div><div class="actions"><button type="button" id="add" ' + (nameFields.length === games.skullKing.maxPlayers ? 'disabled' : '') + '>Agregar jugador</button><button type="button" id="remove" ' + (nameFields.length <= 2 ? 'disabled' : '') + '>Quitar último</button><button class="primary">Empezar partida</button></div><p class="error" role="alert"></p></form></section>' + matchHistory();
   const form = document.querySelector('#setup');
   const ruleLabel=document.createElement('label');
   ruleLabel.textContent='Cartas en blanco · regla opcional';
