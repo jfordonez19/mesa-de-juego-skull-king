@@ -9,19 +9,17 @@ function roomMenu(invited=false){
   const stored=localStorage.getItem('skull.room.code');
   const invite=new URLSearchParams(location.search).get('sala');
   const personal=new URLSearchParams(location.hash.slice(1)).get('perfil');
-  if(invited && invite && personal){
-    localStorage.setItem('skull.pass.'+invite.toUpperCase(),personal);
-    window.history.replaceState(null,'',location.pathname+location.search);
-  }
   const resume=panel.querySelector('#resume-room');
   resume.hidden=!stored;
   codeInput.value=invited?invite||'':'';
   async function enter(action,code){
     panel.querySelectorAll('button').forEach(b=>b.disabled=true);
     try{
-      const data=await roomRequest(action,code);
+      const data=await roomRequest(action,code,invited&&personal?{pass:personal}:{});
       if(!panel.isConnected||view!==roomView)return;
       localStorage.setItem('skull.room.code',data.code);
+      const url=new URL(location.href);url.searchParams.set('sala',data.code);url.hash='';
+      window.history.replaceState(null,'',url);
       roomLobby(data);
     }catch(e){panel.querySelector('[role=alert]').textContent=e.message;}
     finally{panel.querySelectorAll('button').forEach(b=>b.disabled=false);}
@@ -35,9 +33,15 @@ function roomMenu(invited=false){
 async function roomRequest(action,code,extra={}){
   let token=localStorage.getItem('skull.room.identity');
   if(!token){token=crypto.randomUUID();localStorage.setItem('skull.room.identity',token);}
-  const res=await fetch('/api/'+(action==='create'?'crear':'sala'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,action,code,pass:localStorage.getItem('skull.pass.'+code)||undefined,...extra})});
+  const ownerKey='skull.owner.'+code;
+  const owner=code&&JSON.parse(localStorage.getItem(ownerKey)||'null');
+  const pass=owner?owner.pass:(extra.pass||localStorage.getItem('skull.pass.'+code));
+  token=owner?.token||token;
+  const res=await fetch('/api/'+(action==='create'?'crear':'sala'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,token,action,code,pass:pass||undefined})});
   const data=await res.json().catch(()=>({error:'No se pudo conectar con la sala.'}));
   if(!res.ok||data.error)throw Error(data.error||'No se pudo conectar con la sala.');
+  if(data.host && data.code)localStorage.setItem('skull.owner.'+data.code,JSON.stringify({token,pass:pass||null}));
+  else if(data.code && extra.pass && !owner)localStorage.setItem('skull.pass.'+code,extra.pass);
   return data;
 }
 function roomWhiteRule(panel,data){
@@ -169,14 +173,33 @@ function sharedBoard(data){
     if(data.host && g.phase==='tricks'){
       if(g.moves.length<g.round)html+='<h3>¿Quién ganó la baza?</h3><div class="actions">'+data.players.map((p,i)=>button('win',escapeHTML(p.alias),i)).join('')+button('win','Baza anulada',-1)+'</div>';
       if(g.moves.length)html+=button('undo','Deshacer última baza','');
-      if(g.moves.length===g.round)html+='<form class="close-round"><details><summary>Bonos y ajustes</summary>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono<input type="number" name="b'+i+'" min="0" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
+      const wonMoves=g.moves.map((winner,move)=>({winner,move})).filter(m=>m.winner>=0);
+      if(wonMoves.length){
+        html+='<details class="captures"><summary>Registrar capturas</summary><label>Baza<select name="captureMove">'+wonMoves.map(({winner,move})=>'<option value="'+move+'">Baza '+(move+1)+' · '+escapeHTML(data.players[winner].alias)+'</option>').join('')+'</select></label><p class="capture-list"></p><div class="actions">'+bonusCards.slice(0,5).map(([label,points],card)=>button('capture',label+' +'+points,card)).join('')+button('capture','Deshacer última captura',-1)+'</div></details>';
+      }
+      if(g.moves.length===g.round)html+='<form class="close-round"><details><summary>Bonos y ajustes</summary><p>Las capturas ya están incluidas. Añade aquí otros bonos o ajustes.</p>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono adicional<input type="number" name="b'+i+'" min="0" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
     }
     if(g.results.length)html+='<details><summary>Resultados por ronda</summary>'+g.results.map((r,k)=>'<h3>Ronda '+(k+1)+'</h3>'+r.players.map((p,i)=>'<p>'+escapeHTML(data.players[i].alias)+' · Apuesta '+p.bid+' · Bazas '+p.won+' · '+games.skullKing.score(k+1,p)+' pts</p>').join('')).join('')+'</details>';
     const oldForm=board.querySelector('.close-round');
     const draft=oldForm && board.dataset.round===String(g.round)?new FormData(oldForm):null;
     const showExtras=oldForm?.querySelector('details').open;
+    const previousCaptures=board.querySelector('.captures');
+    const keepCaptures=board.dataset.round===String(g.round)&&previousCaptures?.open;
+    const selectedMove=previousCaptures?.querySelector('select').value;
     board.dataset.round=g.round;
     board.innerHTML=html;
+    const captures=board.querySelector('.captures');
+    if(captures){
+      const select=captures.querySelector('select');
+      captures.open=Boolean(keepCaptures);
+      select.value=keepCaptures&&Array.from(select.options).some(o=>o.value===selectedMove)?selectedMove:select.lastElementChild.value;
+      function list(){
+        const cards=g.captures?.[select.value]??[];
+        captures.querySelector('.capture-list').textContent=cards.length?cards.map(i=>bonusCards[i][0]).join(' · ')+' (+'+cards.reduce((n,i)=>n+bonusCards[i][1],0)+' pts si acierta la apuesta)':'Sin capturas registradas.';
+        captures.querySelector('[data-value="-1"]').disabled=!cards.length;
+      }
+      select.onchange=list;list();
+    }
     const newForm=board.querySelector('.close-round');
     if(draft&&newForm){
       for(const [name,value] of draft)newForm.elements.namedItem(name).value=value;
@@ -196,6 +219,7 @@ function sharedBoard(data){
   board.onclick=e=>{
     const b=e.target.closest('[data-action]');if(!b)return;
     const action=b.dataset.action;
+    if(action==='capture'){send(action,{move:Number(board.querySelector('.captures select').value),card:Number(b.dataset.value)});return;}
     if(action==='correctBid'){
       const me=data.players.findIndex(p=>p.me);
       const previous=data.game.bids[me],bid=Number(b.dataset.value);
