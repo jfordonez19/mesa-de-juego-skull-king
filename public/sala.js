@@ -8,6 +8,11 @@ function roomMenu(invited=false){
   const codeInput=panel.querySelector('input');
   const stored=localStorage.getItem('skull.room.code');
   const invite=new URLSearchParams(location.search).get('sala');
+  const personal=new URLSearchParams(location.hash.slice(1)).get('perfil');
+  if(invited && invite && personal){
+    localStorage.setItem('skull.pass.'+invite.toUpperCase(),personal);
+    window.history.replaceState(null,'',location.pathname+location.search);
+  }
   const resume=panel.querySelector('#resume-room');
   resume.hidden=!stored;
   codeInput.value=invited?invite||'':'';
@@ -30,7 +35,7 @@ function roomMenu(invited=false){
 async function roomRequest(action,code,extra={}){
   let token=localStorage.getItem('skull.room.identity');
   if(!token){token=crypto.randomUUID();localStorage.setItem('skull.room.identity',token);}
-  const res=await fetch('/api/'+(action==='create'?'crear':'sala'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,action,code,...extra})});
+  const res=await fetch('/api/'+(action==='create'?'crear':'sala'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,action,code,pass:localStorage.getItem('skull.pass.'+code)||undefined,...extra})});
   const data=await res.json().catch(()=>({error:'No se pudo conectar con la sala.'}));
   if(!res.ok||data.error)throw Error(data.error||'No se pudo conectar con la sala.');
   return data;
@@ -58,12 +63,8 @@ function roomLobby(data){
     start.disabled=busy||data.players.length<2||data.players.some(p=>p.skin===null);
     form.hidden=data.started;
     leave.hidden=data.host||data.started;
-    status.textContent=data.started?'¡La partida comenzó! El anfitrión lleva el marcador.':data.host?'Puedes iniciar cuando haya al menos dos jugadores y todos estén listos.':'Cuando todos estén listos, el anfitrión iniciará la partida.';
-    if(data.started && data.host){
-      const id='sala-'+data.code;
-      if(!state.matches.some(m=>m.id===id))state.matches.push({id,game:'skullKing',created:Date.now(),names:data.players.map(p=>p.alias),crew:data.players.map(p=>({skin:p.skin,alias:''})),results:[],draft:null});
-      openMatch(id);
-    }
+    status.textContent=data.host?'Puedes iniciar cuando haya al menos dos jugadores y todos estén listos.':'Cuando todos estén listos, el administrador iniciará la partida.';
+    if(data.started)sharedBoard(data);
   }
   options.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){skin=Number(b.dataset.skin);paint();}};
   form.querySelector('#crew-voice').onclick=()=>{if(skin===null){alert.textContent='Primero elige un capitán.';return;}preview?.pause();preview=new Audio('crew/'+captainVoiceFiles[skin]);preview.play().catch(()=>alert.textContent='No se pudo reproducir la voz.');};
@@ -92,4 +93,87 @@ function roomLobby(data){
     if(live())setTimeout(poll,2500);
   }
   setTimeout(poll,2500);
+}
+
+function sharedBoard(data){
+  const view=++roomView;
+  app.innerHTML='<section class="sala shared"><p class="room-role"></p><div class="board"></div><p role="alert"></p><details class="device"><summary>Mi perfil en otro dispositivo</summary><p>Este enlace privado abre tu puesto con tus permisos. Úsalo solo en tus dispositivos.</p><button type="button">Obtener mi enlace personal</button><input readonly hidden aria-label="Mi enlace privado"></details></section>';
+  const panel=app.querySelector('.shared'),board=panel.querySelector('.board'),notice=panel.querySelector('[role=alert]');
+  const live=()=>view===roomView && panel.isConnected;
+  panel.querySelector('.room-role').textContent=(data.host?'Administrador':'Jugador')+' · Sala '+data.code;
+  let busy=false,seen=data.game?.results.length??0;
+  function totals(g,i){return g.results.reduce((sum,r,k)=>sum+games.skullKing.score(k+1,r.players[i]),0);}
+  function button(action,label,value,disabled=false){
+    return '<button type="button" data-action="'+action+'" data-value="'+value+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+  }
+  function paint(){
+    const g=data.game;
+    if(!g){
+      board.innerHTML='<h2>Sincronizar el marcador</h2><p>'+ (data.host?'Recupera las rondas desde el navegador donde llevabas el marcador.':'El administrador debe abrir esta sala en el dispositivo donde llevaba el marcador.')+'</p>';
+      if(data.host){
+        const old=state.matches.find(m=>m.id==='sala-'+data.code);
+        board.innerHTML+=button('sync',old?'Compartir mi marcador guardado':'Empezar marcador compartido desde cero','');
+      }
+      return;
+    }
+    const me=data.players.findIndex(p=>p.me);
+    const title={bids:'Apuestas',tricks:'Bazas',done:'Clasificación final'}[g.phase];
+    const match={game:'skullKing',crew:data.players.map(p=>({skin:p.skin,alias:p.alias})),names:data.players.map(p=>p.alias)};
+    board.dataset.briefing=g.phase==='done'?'Partida finalizada. Consulta la clasificación.':'Ronda '+g.round+' de diez. '+title+'. Reparte '+data.players[(g.round-1)%data.players.length].alias+'. '+g.moves.length+' de '+g.round+' bazas registradas.';
+    let html='<h2>'+ (g.phase==='done'?title:'Ronda '+g.round+' · '+title)+'</h2>';
+    if(g.phase==='bids'){
+      html+='<h3>Tu apuesta</h3><p>¿Cuántas bazas vas a ganar?</p><div class="rounds">'+Array.from({length:g.round+1},(_,n)=>'<button data-action="bid" data-value="'+n+'" aria-pressed="'+(g.bids[me]===n)+'">'+n+'</button>').join('')+'</div>';
+    }else if(g.phase==='tricks')html+='<p>'+g.moves.length+' de '+g.round+' bazas registradas</p>';
+    const seats=data.players.map((p,i)=>({p,i,score:totals(g,i)}));
+    if(g.phase==='done')seats.sort((a,b)=>b.score-a.score);
+    html+='<h3>Marcador</h3>'+seats.map(({p,i,score})=>'<div class="room-seat"><img src="crew/'+p.skin+'.webp" alt=""><div><strong>'+escapeHTML(p.alias)+(p.me?' (tú)':'')+'</strong><br><small>'+escapeHTML(captains[p.skin])+'</small><br>'+ (g.phase==='done'?'':('Apuesta '+(g.bids[i]??'pendiente')+' · Bazas '+g.moves.filter(w=>w===i).length))+'</div><b>'+score+' pts</b></div>').join('');
+    if(data.host && g.phase==='bids')html+=button('lock','Cerrar apuestas y empezar bazas','',g.bids.some(n=>n===null));
+    if(data.host && g.phase==='tricks'){
+      if(g.moves.length<g.round)html+='<h3>¿Quién ganó la baza?</h3><div class="actions">'+data.players.map((p,i)=>button('win',escapeHTML(p.alias),i)).join('')+button('win','Baza anulada',-1)+'</div>';
+      if(g.moves.length)html+=button('undo','Deshacer última baza','');
+      if(g.moves.length===g.round)html+='<form class="close-round"><details><summary>Bonos y ajustes</summary>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono<input type="number" name="b'+i+'" min="0" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
+    }
+    if(g.results.length)html+='<details><summary>Resultados por ronda</summary>'+g.results.map((r,k)=>'<h3>Ronda '+(k+1)+'</h3>'+r.players.map((p,i)=>'<p>'+escapeHTML(data.players[i].alias)+' · Apuesta '+p.bid+' · Bazas '+p.won+' · '+games.skullKing.score(k+1,p)+' pts</p>').join('')).join('')+'</details>';
+    board.innerHTML=html;
+    if(g.results.length>seen){seen=g.results.length;battleResult(match,seen,g.results[seen-1]);}
+  }
+  async function send(action,extra={}){
+    if(busy)return;
+    busy=true;
+    try{
+      const next=await roomRequest(action,data.code,{round:data.game?.round,version:data.game?.version,...extra});
+      if(live()){data=next;notice.textContent='';paint();}
+    }catch(e){if(live())notice.textContent=e.message;}
+    finally{busy=false;}
+  }
+  board.onclick=e=>{
+    const b=e.target.closest('[data-action]');if(!b)return;
+    const action=b.dataset.action;
+    if(action==='sync'){
+      const old=state.matches.find(m=>m.id==='sala-'+data.code);
+      send('sync',{history:old?.results??[],draft:old?.draft??null});return;
+    }
+    send(action,action==='bid'?{bid:Number(b.dataset.value)}:action==='win'?{winner:Number(b.dataset.value)}:{});
+  };
+  board.onsubmit=e=>{
+    e.preventDefault();const f=e.target.elements;
+    send('close',{extras:data.players.map((_,i)=>({bonus:Number(f['b'+i].value),adjustment:Number(f['a'+i].value)}))});
+  };
+  panel.querySelector('.device button').onclick=async()=>{
+    try{const result=await roomRequest('access',data.code);
+      const url=new URL(location.pathname,location.origin);url.searchParams.set('sala',data.code);url.hash='perfil='+result.pass;
+      const input=panel.querySelector('.device input');input.hidden=false;input.value=url.href;input.select();
+    }catch(e){notice.textContent=e.message;}
+  };
+  paint();
+  async function poll(){
+    if(!live())return;
+    const old=data;
+    if(!busy&&!document.hidden)try{
+      const next=await roomRequest('read',data.code);
+      if(live()&&!busy&&data===old&&next.game?.version!==old.game?.version){data=next;paint();}
+    }catch{if(live())notice.textContent='Reconectando con la sala…';}
+    if(live()&&data.game?.phase!=='done')setTimeout(poll,1800);
+  }
+  setTimeout(poll,800);
 }

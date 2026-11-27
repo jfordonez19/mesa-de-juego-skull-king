@@ -2,8 +2,35 @@ import { getStore } from '@netlify/blobs';
 const answer = (data,status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const fail = (message,status=409) => answer({error:message},status);
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function freshGame(room) {
+  return {round:1, phase:'bids', bids:room.players.map(()=>null), moves:[], results:[], version:0};
+}
+const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
+function changeGame(room, me, body) {
+  const game=room.game;
+  const admin=me.token===room.host;
+  const seat=room.players.indexOf(me);
+  if(body.round!==game.round || game.phase==='done')return fail('La ronda cambió. Actualiza el tablero.');
+  if(body.action==='bid'){
+    if(game.phase!=='bids'||!integer(body.bid,0,game.round))return fail('La apuesta ya está cerrada o es inválida.');
+    game.bids[seat]=body.bid;
+  }else{
+    if(!admin)return fail('Se requiere el rol administrador.',403);
+    if(body.version!==game.version)return fail('El tablero cambió. Revisa los datos antes de continuar.');
+    if(body.action==='lock' && game.phase==='bids' && game.bids.every(n=>n!==null))game.phase='tricks';
+    else if(body.action==='win' && game.phase==='tricks' && game.moves.length<game.round && integer(body.winner,-1,room.players.length-1))game.moves.push(body.winner);
+    else if(body.action==='undo' && game.phase==='tricks' && game.moves.length)game.moves.pop();
+    else if(body.action==='close' && game.phase==='tricks' && game.moves.length===game.round){
+      if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,0,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
+      game.results.push({players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus,adjustment:body.extras[i].adjustment})),unclaimed:game.moves.filter(n=>n===-1).length});
+      if(game.round===10)game.phase='done';
+      else{game.round++;game.phase='bids';game.bids.fill(null);game.moves=[];}
+    }else return fail('Esta acción no está disponible.');
+  }
+  game.version++;
+}
 function visible(room, token, code) {
-  return {code,started:room.started,host:room.host===token,players:room.players.map(({token:key,...seat})=>({...seat,me:key===token}))};
+  return {code,started:room.started,game:room.game??null,host:room.host===token,players:room.players.map(({token:key,pass,...seat})=>({...seat,me:key===token}))};
 }
 export default async function handler(req) {
   const store=getStore({name:"salas",consistency:"strong"});
@@ -12,7 +39,7 @@ export default async function handler(req) {
   if (req.method!=='POST' || req.headers.get('Origin') && req.headers.get('Origin')!==url.origin) return fail('Solicitud inválida.',403);
   const body=await req.json().catch(()=>null);
   if (!body || !/^[a-f0-9-]{36}$/i.test(body.token||'')) return fail('Identificación inválida.',400);
-  const {token}=body;
+  let {token}=body;
   if (url.pathname==='/api/crear') {
     const room={host:token,started:false,players:[{token,skin:null,alias:''}]};
     for(let i=0;i<4;i++){
@@ -29,6 +56,11 @@ export default async function handler(req) {
     const row=await store.getWithMetadata(code,{type:'json'});
     if(!row)return fail('No encontramos ese código de sala.',404);
     const room=row.data;
+    if(body.pass){
+      const seat=room.players.find(p=>p.pass && p.pass===body.pass);
+      if(!seat)return fail('El enlace personal es inválido.',403);
+      token=seat.token;
+    }
     let me=room.players.find(p=>p.token===token);
     if(body.action==='join' && !me){
       if(room.started || room.players.length>=8)return fail('La sala ya empezó o está llena.');
@@ -36,7 +68,27 @@ export default async function handler(req) {
     }else{
       if(!me)return fail('Primero entra a la sala.',403);
       if(body.action==='read'||body.action==='join')return answer(visible(room,token,code));
-      if(room.started)return body.action==='start' && token===room.host ? answer(visible(room,token,code)) : fail('La partida ya empezó.');
+      if(body.action==='access'){
+        if(me.pass)return answer({pass:me.pass});
+        me.pass=crypto.randomUUID();
+      }else if(room.started){
+        if(body.action==='start' && token===room.host)return answer(visible(room,token,code));
+        if(!room.game){
+          if(body.action!=='sync' || token!==room.host)return fail('El administrador debe sincronizar la partida anterior.');
+          const history=body.history;
+          if(!Array.isArray(history)||history.length>10||!history.every((r,k)=>r&&Array.isArray(r.players)&&r.players.length===room.players.length&&r.players.every(p=>p&&integer(p.bid,0,k+1)&&integer(p.won,0,k+1)&&integer(p.bonus,0,10000)&&integer(p.adjustment,-10000,10000))&&integer(r.unclaimed,0,k+1)&&r.players.reduce((n,p)=>n+p.won,r.unclaimed)===k+1))return fail('No se pudo validar el historial de esta sala.',400);
+          const g=room.game=freshGame(room);g.results=history.map(r=>({players:r.players.map(({bid,won,bonus,adjustment})=>({bid,won,bonus,adjustment})),unclaimed:r.unclaimed}));g.round=Math.min(10,history.length+1);if(history.length===10)g.phase='done';
+          const d=body.draft;
+          if(d && g.phase!=='done' && Array.isArray(d.players)&&d.players.length===room.players.length){
+            g.bids=d.players.map(p=>p&&p.bid!==''&&integer(Number(p.bid),0,g.round)?Number(p.bid):null);
+            if(d.phase!=='bids'&&g.bids.every(n=>n!==null)){
+              g.phase='tricks';
+              if(Array.isArray(d.moves)&&d.moves.length<=g.round&&d.moves.every(i=>integer(i,-1,room.players.length-1)))g.moves=d.moves;
+              else{const moves=d.players.flatMap((p,i)=>Array(integer(Number(p.won),0,g.round)?Number(p.won):0).fill(i));moves.push(...Array(integer(Number(d.unclaimed),0,g.round)?Number(d.unclaimed):0).fill(-1));if(moves.length<=g.round)g.moves=moves;}
+            }
+          }
+        }else{const error=changeGame(room,me,body);if(error)return error;}
+      }else
       if(body.action==='ready'){
         const alias=typeof body.alias==='string'?body.alias.trim():'';
         if(!alias || alias.length>32 || !Number.isInteger(body.skin)||body.skin<0||body.skin>=8)return fail('Elige un capitán y escribe tu apodo.',400);
@@ -46,13 +98,13 @@ export default async function handler(req) {
       }else if(body.action==='start'){
         if(token!==room.host)return fail('Solo el anfitrión puede empezar.',403);
         if(room.players.length<2 || room.players.some(p=>p.skin===null))return fail('Se necesitan al menos dos jugadores y todos deben estar listos.');
-        room.started=true;
+        room.started=true;room.game=freshGame(room);
       }else if(body.action==='leave' && token!==room.host){
         room.players=room.players.filter(p=>p!==me);
       }else return fail('Acción inválida.',400);
     }
     const result=await store.setJSON(code,room,{onlyIfMatch:row.etag});
-    if(result.modified)return answer(visible(room,token,code));
+    if(result.modified)return answer(body.action==='access'?{pass:me.pass}:visible(room,token,code));
   }
   return fail('La sala cambió. Vuelve a intentarlo.');
 }

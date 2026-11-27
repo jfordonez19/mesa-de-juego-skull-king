@@ -13,6 +13,8 @@ const topics = [
   ['¿Cómo anoto los bonos?', 'Si aciertas, cada 14 de color capturado suma 10 puntos y el 14 negro suma 20. Un pirata que captura una sirena gana 20, el Skull King gana 30 por pirata capturado y una sirena que captura al Skull King gana 40. Anota la suma en Bono.']
 ];
 function briefing() {
+  const shared=document.querySelector('.shared .board');
+  if(shared)return shared.dataset.briefing||'Esperando al administrador.';
   const m = activeMatch();
   if (!m || !selectedGame) return 'Elige los jugadores y sus capitanes. En la primera ronda recibirán una carta cada uno.';
   const done = m.results.length;
