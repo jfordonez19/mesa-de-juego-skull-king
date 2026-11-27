@@ -49,8 +49,8 @@ main{padding-bottom:100px}#guide-button{position:fixed;z-index:4;bottom:max(15px
 const games = {
   skullKing: {
     name: 'Skull King', rounds: 10, maxPlayers: 8,
-    score(round, { bid, won, bonus, adjustment }) {
-      if (bid === won) return (bid === 0 ? 10 * round : 20 * bid) + bonus + adjustment;
+    score(round, { bid, won, bonus, adjustment, loot=0 }) {
+      if (bid === won) return (bid === 0 ? 10 * round : 20 * bid) + bonus + loot + adjustment;
       return (bid === 0 ? -10 * round : -10 * Math.abs(bid - won)) + adjustment;
     }
   }
@@ -249,11 +249,11 @@ function render() {
     return;
   }
   const form = document.querySelector('#score');
-  const breakdown=addBonusPickers(form,saved,round);
+  const {breakdown,pairs,hits}=addBonusPickers(form,saved,round,match.names);
   function read() {
     const values = new FormData(form);
     const fields = ['bid','won','bonus','adjustment'].map(field => values.getAll(field));
-    return {phase:'review',players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
+    return {phase:'review',alliances:pairs,players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),loot:lootPoints(pairs,index,hits()),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
   }
   function track() {
     const data = read();

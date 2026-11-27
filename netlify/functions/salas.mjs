@@ -43,14 +43,26 @@ function changeGame(room, me, body) {
       if(!integer(move,0,game.moves.length-1)||game.moves[move]<0||!integer(card,-1,capturePoints.length-1))return fail('Selecciona una baza ganada y una captura válida.',400);
       game.captures??={};
       const cards=game.captures[move]??=[];
-      if(card===-1){if(!cards.length)return fail('No hay capturas para deshacer.');cards.pop();}
+      if(body.action==='capture' && body.remove===true && card>=0){
+        const index=cards.lastIndexOf(card);if(index<0)return fail('Esa captura ya está en cero.');cards.splice(index,1);
+      }else if(card===-1){if(!cards.length)return fail('No hay capturas para deshacer.');cards.pop();}
       else{if(cards.length>=room.players.length)return fail('Ya registraste una carta por jugador en esta baza.');cards.push(card);}
+    }
+    else if(body.action==='alliance' && game.phase==='tricks'){
+      const {winner,ally,remove}=body;
+      if(![winner,ally].every(i=>integer(i,0,room.players.length-1))||winner===ally)return fail('Elige dos aliados distintos.',400);
+      const pairs=game.alliances??=[];
+      const index=pairs.findIndex(pair=>pair.includes(winner)&&pair.includes(ally));
+      if(remove){if(index<0)return fail('Esa alianza ya se retiró.');pairs.splice(index,1);}
+      else{if(pairs.length>=2)return fail('Ya se registraron las dos cartas de Botín.');pairs.push([winner,ally]);}
     }
     else if(body.action==='close' && game.phase==='tricks' && game.moves.length===game.round){
       if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,0,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
-      game.results.push({players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
+      const hits=game.bids.map((bid,i)=>bid===game.moves.filter(w=>w===i).length);
+      const alliances=game.alliances??[];
+      game.results.push({alliances,players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),loot:20*alliances.filter(pair=>pair.includes(i)&&pair.every(j=>hits[j])).length,adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
       if(game.round===10)game.phase='done';
-      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];delete game.captures;}
+      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];delete game.captures;delete game.alliances;}
     }else return fail('Esta acción no está disponible.');
   }
   game.version++;
@@ -82,13 +94,27 @@ export default async function handler(req) {
     const row=await store.getWithMetadata(code,{type:'json'});
     if(!row)return fail('No encontramos ese código de sala.',404);
     const room=row.data;
+    if(room.closed)return fail('La sala se cerró.',410);
     if(body.pass && token!==room.host){
       const seat=room.players.find(p=>p.pass && p.pass===body.pass);
       if(!seat)return fail('El enlace personal es inválido.',403);
       token=seat.token;
     }
     let me=room.players.find(p=>p.token===token);
-    if(body.action==='join' && !me){
+    if(me && (body.action==='leave'||body.action==='delete')){
+      if(body.action==='delete'&&token!==room.host)return fail('Solo el creador puede eliminar la sala.',403);
+      if(room.started||token===room.host)me.left=true;
+      else room.players=room.players.filter(p=>p!==me);
+      const closed=body.action==='delete'||room.players.every(p=>p.left);
+      const result=await store.setJSON(code,closed?{closed:true}:room,{onlyIfMatch:row.etag});
+      if(!result.modified)continue;
+      if(closed)await store.delete(code);
+      return answer({left:true});
+    }
+    if(me?.left){
+      if(body.action!=='join')return fail('Saliste de esta sala.',410);
+      delete me.left;
+    }else if(body.action==='join' && !me){
       if(room.started || room.players.length>=8)return fail('La sala ya empezó o está llena.');
       room.players.push({token,alias:'',skin:null});
     }else{

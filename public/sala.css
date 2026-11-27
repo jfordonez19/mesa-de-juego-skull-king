@@ -2,3 +2,15 @@
 .sala form,.sala .room-actions{display:grid;gap:10px;margin:12px 0}.sala label{display:grid;gap:6px}.sala input{width:100%;box-sizing:border-box;font-size:16px}.sala button{min-height:44px}.sala .room-code{font:bold 1.45rem Georgia;letter-spacing:.13em}.sala .crew-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.sala .crew-options button{padding:4px;font-size:.85rem;line-height:1.1}.sala .crew-options img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;margin-bottom:4px}.sala .crew-options [aria-pressed=true]{outline:3px solid #ffcf74}.sala .crew-options button:disabled{filter:grayscale(1)}.sala ul{padding-left:1.2rem}.sala [role=alert]{color:#ffdbab}.sala [hidden]{display:none!important}
 .shared .room-role{color:#ead09a;font-weight:bold}.shared .room-seat{display:grid;grid-template-columns:3rem minmax(0,1fr) auto;gap:.65rem;align-items:center;border-bottom:1px solid #816d48;padding:.6rem 0;overflow-wrap:anywhere}.room-seat img{width:3rem;height:3rem;border:1px solid #d6ab5b;object-fit:cover;border-radius:50%}.shared [aria-pressed=true]{background:#f0cf80;color:#17272b}.shared details{margin:1rem 0}.shared summary{cursor:pointer}.shared .board>button{margin:.5rem 0}
 .room-rule{margin:1rem 0}.room-rule summary{cursor:pointer;color:#f3d699}.room-rule textarea,#setup textarea{box-sizing:border-box;width:100%;resize:vertical;font:inherit;color:#fff3d9;background:#102b30;border:1px solid #ac884e;border-radius:6px;padding:.6rem}.current-rule,#white-rule-help{white-space:pre-wrap;overflow-wrap:anywhere}
+
+#app .sala.shared{max-width:none;padding:0;background:transparent;border:0}
+.shared .board{display:grid;gap:16px;align-items:start}
+.shared .room-role{padding:.4em .7em;background:#082a30;width:fit-content}
+.shared .room-ranking li{display:flex;align-items:center;gap:.65rem}
+.shared .room-ranking li strong{margin-left:auto;white-space:nowrap;color:#ffd481}
+.card-count{display:grid;grid-template-columns:minmax(0,1fr) 44px 2ch 44px;gap:.4em;align-items:center;padding:.25rem 0}
+.card-count b{text-align:center}.card-count small{white-space:nowrap}
+.captures .actions{display:block}.alliance select,.captures select{font:inherit;max-width:100%;min-height:44px}
+.shared .trick-player{box-sizing:border-box;width:100%;text-align:left}
+@media(min-width:680px){.shared .board{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}.shared .room-ranking{position:sticky;top:1rem}}
+@media(max-width:679px){.shared .board{grid-template-columns:minmax(0,1fr)}body .trick-sheet [data-undo]{position:static}body:has(.trick-sheet) #guide-button{position:static;display:block;margin:1rem auto max(1rem,env(safe-area-inset-bottom))}.shared .trick-player{display:flex;align-items:center}.shared .room-role{margin-left:48px}.shared .trick-sheet .parchment{margin-left:auto}}
