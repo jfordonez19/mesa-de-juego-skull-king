@@ -153,9 +153,15 @@ function sharedBoard(data){
     const match={game:'skullKing',crew:data.players.map(p=>({skin:p.skin,alias:p.alias})),names:data.players.map(p=>p.alias)};
     board.dataset.briefing=g.phase==='done'?'Partida finalizada. Consulta la clasificación.':'Ronda '+g.round+' de diez. '+title+'. Reparte '+data.players[(g.round-1)%data.players.length].alias+'. '+g.moves.length+' de '+g.round+' bazas registradas.';
     let html='<h2>'+ (g.phase==='done'?title:'Ronda '+g.round+' · '+title)+'</h2>';
-    if(g.phase==='bids'){
+    if(g.phase==='bids'&&g.bids[me]===null){
       html+='<h3>Tu apuesta</h3><p>¿Cuántas bazas vas a ganar?</p><div class="rounds">'+Array.from({length:g.round+1},(_,n)=>'<button data-action="bid" data-value="'+n+'" aria-pressed="'+(g.bids[me]===n)+'">'+n+'</button>').join('')+'</div>';
     }else if(g.phase==='tricks')html+='<p>'+g.moves.length+' de '+g.round+' bazas registradas</p>';
+    if(g.phase!=='done' && g.bids[me]!==null){
+      html+='<div><strong>Tu apuesta: '+g.bids[me]+'</strong> ';
+      if(g.corrected?.[me])html+='<span>Corrección utilizada en esta ronda</span>';
+      else html+='<details><summary>Corregir mi apuesta</summary><p>Tienes un cambio en esta ronda. Selecciona la nueva apuesta y confírmala.</p><div class="rounds">'+Array.from({length:g.round+1},(_,n)=>button('correctBid',n,n,n===g.bids[me])).join('')+'</div></details>';
+      html+='</div>';
+    }
     const seats=data.players.map((p,i)=>({p,i,score:totals(g,i)}));
     if(g.phase==='done')seats.sort((a,b)=>b.score-a.score);
     html+='<h3>Marcador</h3>'+seats.map(({p,i,score})=>'<div class="room-seat"><img src="crew/'+p.skin+'.webp" alt=""><div><strong>'+escapeHTML(p.alias)+(p.me?' (tú)':'')+'</strong><br><small>'+escapeHTML(captains[p.skin])+'</small><br>'+ (g.phase==='done'?'':('Apuesta '+(g.bids[i]??'pendiente')+' · Bazas '+g.moves.filter(w=>w===i).length))+'</div><b>'+score+' pts</b></div>').join('');
@@ -166,7 +172,16 @@ function sharedBoard(data){
       if(g.moves.length===g.round)html+='<form class="close-round"><details><summary>Bonos y ajustes</summary>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono<input type="number" name="b'+i+'" min="0" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
     }
     if(g.results.length)html+='<details><summary>Resultados por ronda</summary>'+g.results.map((r,k)=>'<h3>Ronda '+(k+1)+'</h3>'+r.players.map((p,i)=>'<p>'+escapeHTML(data.players[i].alias)+' · Apuesta '+p.bid+' · Bazas '+p.won+' · '+games.skullKing.score(k+1,p)+' pts</p>').join('')).join('')+'</details>';
+    const oldForm=board.querySelector('.close-round');
+    const draft=oldForm && board.dataset.round===String(g.round)?new FormData(oldForm):null;
+    const showExtras=oldForm?.querySelector('details').open;
+    board.dataset.round=g.round;
     board.innerHTML=html;
+    const newForm=board.querySelector('.close-round');
+    if(draft&&newForm){
+      for(const [name,value] of draft)newForm.elements.namedItem(name).value=value;
+      newForm.querySelector('details').open=showExtras;
+    }
     if(g.results.length>seen){seen=g.results.length;battleResult(match,seen,g.results[seen-1]);}
   }
   async function send(action,extra={}){
@@ -181,6 +196,12 @@ function sharedBoard(data){
   board.onclick=e=>{
     const b=e.target.closest('[data-action]');if(!b)return;
     const action=b.dataset.action;
+    if(action==='correctBid'){
+      const me=data.players.findIndex(p=>p.me);
+      const previous=data.game.bids[me],bid=Number(b.dataset.value);
+      if(window.confirm('¿Cambiar tu apuesta de '+previous+' a '+bid+'? Este es tu único cambio en la ronda '+data.game.round+'.'))send(action,{previous,bid});
+      return;
+    }
     if(action==='sync'){
       const old=state.matches.find(m=>m.id==='sala-'+data.code);
       send('sync',{history:old?.results??[],draft:old?.draft??null});return;

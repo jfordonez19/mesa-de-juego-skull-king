@@ -11,8 +11,19 @@ function changeGame(room, me, body) {
   const admin=me.token===room.host;
   const seat=room.players.indexOf(me);
   if(body.round!==game.round || game.phase==='done')return fail('La ronda cambió. Actualiza el tablero.');
-  if(body.action==='bid'){
-    if(game.phase!=='bids'||!integer(body.bid,0,game.round))return fail('La apuesta ya está cerrada o es inválida.');
+  if(body.action==='bid'||body.action==='correctBid'){
+    if(!integer(body.bid,0,game.round))return fail('Elige una apuesta válida.',400);
+    const previous=game.bids[seat];
+    if(previous!==body.bid){
+      if(body.action==='bid'){
+        if(previous!==null||game.phase!=='bids')return fail('Para cambiar tu apuesta, usa Corregir mi apuesta.');
+      }else{
+        if(previous===null||body.previous!==previous)return fail('La apuesta cambió. Revisa el marcador.');
+        if(game.corrected?.[seat])return fail('Ya usaste tu corrección en esta ronda.');
+        game.corrected??=game.bids.map(()=>false);
+        game.corrected[seat]=true;
+      }
+    }
     game.bids[seat]=body.bid;
   }else{
     if(!admin)return fail('Se requiere el rol administrador.',403);
@@ -24,7 +35,7 @@ function changeGame(room, me, body) {
       if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,0,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
       game.results.push({players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus,adjustment:body.extras[i].adjustment})),unclaimed:game.moves.filter(n=>n===-1).length});
       if(game.round===10)game.phase='done';
-      else{game.round++;game.phase='bids';game.bids.fill(null);game.moves=[];}
+      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];}
     }else return fail('Esta acción no está disponible.');
   }
   game.version++;
