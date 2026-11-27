@@ -6,6 +6,13 @@ function freshGame(room) {
   return {round:1, phase:'bids', bids:room.players.map(()=>null), moves:[], results:[], version:0};
 }
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
+// Same capture order as the five capture bonuses in rondas.js.
+const capturePoints=[10,20,20,30,40];
+function captureBonus(game,seat){
+  return game.moves.reduce((sum,winner,index)=>winner===seat
+    ? sum+(game.captures?.[index]??[]).reduce((n,card)=>n+capturePoints[card],0)
+    : sum,0);
+}
 function changeGame(room, me, body) {
   const game=room.game;
   const admin=me.token===room.host;
@@ -30,12 +37,20 @@ function changeGame(room, me, body) {
     if(body.version!==game.version)return fail('El tablero cambió. Revisa los datos antes de continuar.');
     if(body.action==='lock' && game.phase==='bids' && game.bids.every(n=>n!==null))game.phase='tricks';
     else if(body.action==='win' && game.phase==='tricks' && game.moves.length<game.round && integer(body.winner,-1,room.players.length-1))game.moves.push(body.winner);
-    else if(body.action==='undo' && game.phase==='tricks' && game.moves.length)game.moves.pop();
+    else if(body.action==='undo' && game.phase==='tricks' && game.moves.length){game.moves.pop();if(game.captures)delete game.captures[game.moves.length];}
+    else if(body.action==='capture' && game.phase==='tricks'){
+      const {move,card}=body;
+      if(!integer(move,0,game.moves.length-1)||game.moves[move]<0||!integer(card,-1,capturePoints.length-1))return fail('Selecciona una baza ganada y una captura válida.',400);
+      game.captures??={};
+      const cards=game.captures[move]??=[];
+      if(card===-1){if(!cards.length)return fail('No hay capturas para deshacer.');cards.pop();}
+      else{if(cards.length>=room.players.length)return fail('Ya registraste una carta por jugador en esta baza.');cards.push(card);}
+    }
     else if(body.action==='close' && game.phase==='tricks' && game.moves.length===game.round){
       if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,0,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
-      game.results.push({players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus,adjustment:body.extras[i].adjustment})),unclaimed:game.moves.filter(n=>n===-1).length});
+      game.results.push({players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
       if(game.round===10)game.phase='done';
-      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];}
+      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];delete game.captures;}
     }else return fail('Esta acción no está disponible.');
   }
   game.version++;
@@ -67,7 +82,7 @@ export default async function handler(req) {
     const row=await store.getWithMetadata(code,{type:'json'});
     if(!row)return fail('No encontramos ese código de sala.',404);
     const room=row.data;
-    if(body.pass){
+    if(body.pass && token!==room.host){
       const seat=room.players.find(p=>p.pass && p.pass===body.pass);
       if(!seat)return fail('El enlace personal es inválido.',403);
       token=seat.token;
