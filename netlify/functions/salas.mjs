@@ -30,7 +30,7 @@ function changeGame(room, me, body) {
   game.version++;
 }
 function visible(room, token, code) {
-  return {code,started:room.started,game:room.game??null,host:room.host===token,players:room.players.map(({token:key,pass,...seat})=>({...seat,me:key===token}))};
+  return {code,whiteRule:room.whiteRule??'',started:room.started,game:room.game??null,host:room.host===token,players:room.players.map(({token:key,pass,...seat})=>({...seat,me:key===token}))};
 }
 export default async function handler(req) {
   const store=getStore({name:"salas",consistency:"strong"});
@@ -68,7 +68,12 @@ export default async function handler(req) {
     }else{
       if(!me)return fail('Primero entra a la sala.',403);
       if(body.action==='read'||body.action==='join')return answer(visible(room,token,code));
-      if(body.action==='access'){
+      if(body.action==='whiteRule'){
+        if(token!==room.host)return fail('Solo el administrador puede definir la regla.',403);
+        if(typeof body.rule!=='string'||body.rule.trim().length>500)return fail('Usa hasta 500 caracteres.',400);
+        if(body.previous!==(room.whiteRule??''))return fail('La regla cambió. Revisa la versión guardada.');
+        room.whiteRule=body.rule.trim();
+      }else if(body.action==='access'){
         if(me.pass)return answer({pass:me.pass});
         me.pass=crypto.randomUUID();
       }else if(room.started){

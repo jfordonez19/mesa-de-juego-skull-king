@@ -42,6 +42,7 @@ function announceRound() {
 }
 guideButton.onclick = () => {
   guideStatus.textContent = briefing();
+  refreshWhiteHelp();
   guide.showModal();
 };
 guide.querySelector('#close-guide').onclick = () => guide.close();
@@ -51,7 +52,15 @@ autoVoice.onchange = () => {
   try { localStorage.setItem('mesa-narracion', autoVoice.checked ? 'on' : 'off'); } catch {}
   if (autoVoice.checked) announceRound(); else synth?.cancel();
 };
+function refreshWhiteHelp(){
+  const panel=app.querySelector('.sala');
+  const rule=panel?panel.dataset.whiteRule:document.querySelector('#setup')?localWhiteRule:activeMatch()?.whiteRule;
+  guide.querySelector('#white-rule-help').textContent=rule||'Sin regla de mesa. Dejen las cartas en blanco fuera del mazo o úsenlas como repuesto.';
+}
 const cards = [
+  ['Cartas en blanco · personalizables', 'La mesa puede darles un efecto propio. Acuerden cuándo se activa, quién gana si hay empate y si cambia los puntos. Consulten arriba la regla vigente. La bandera blanca impresa identifica una carta de Escape.'],
+  ['Cartas del 1 al 14', 'Si solo hay cartas numeradas del palo de salida, gana la mayor. Por ejemplo, un 5 amarillo supera a un 14 verde cuando manda amarillo. Si tienes amarillo, debes seguirlo al jugar una numerada. Siempre puedes elegir una especial.'],
+  ['Los cuatro 14 · bonos', 'Al ganar una baza con un 14 de color entre las cartas capturadas, anota 10 de bono por cada uno. El 14 negro vale 20. Puedes capturar tu propio 14. El bono cuenta si aciertas tu apuesta de la ronda.'],
   ['Skull King', 'Captura piratas y supera las cartas numeradas. Si aparece una sirena, ella gana la baza.'],
   ['Sirena', 'Vence al Skull King y a las numeradas. Un pirata la derrota, salvo cuando también está el Skull King: si salen los tres, gana la primera sirena.'],
   ['Pirata', 'Derrota a sirenas y numeradas. El Skull King lo captura. Entre varios piratas gana el primero, si ninguna carta superior interviene.'],
@@ -61,6 +70,13 @@ const cards = [
   ['Botín · expansión', 'Actúa como escape y crea una alianza con quien gane la baza. Si ambos aciertan su apuesta, cada uno recibe 20 puntos.'],
   ['Kraken · expansión', 'Destruye la baza: nadie se la anota. Abre la siguiente quien habría ganado sin el Kraken. Si aparecen Kraken y Ballena Blanca, manda el último de los dos.'],
   ['Ballena Blanca · expansión', 'Anula las especiales y los colores. Gana el número mayor; en empate, el primero. Sin numeradas, nadie gana la baza.']
+];
+const piratePowers=[
+  ['Rosie D’Laney', 'Elige quién abre la siguiente baza. Puedes elegirte.'],
+  ['Bendt el Bandido', 'Toma dos cartas del mazo, míralas junto con tu mano y descarta dos.'],
+  ['Rascal de Roatán', 'Arriesga 0, 10 o 20 puntos. Súmalos si aciertas tu apuesta de la ronda o réstalos si fallas.'],
+  ['Juanita Jade', 'Mira en secreto las cartas que quedaron sin repartir. Así sabrás cuáles no están en juego.'],
+  ['Harry el Gigante', 'Puedes subir o bajar tu apuesta en una baza, o conservarla. También puedes usar este poder al ganar la última baza de la ronda.']
 ];
 function renderEntries(container,entries) {
 for (const [title, body] of entries) {
@@ -78,7 +94,12 @@ for (const [title, body] of entries) {
 }
 }
 renderEntries(guide.querySelector('#topics'),topics);
-renderEntries(guide.querySelector('#card-guide'),cards);
+const cardGuide=guide.querySelector('#card-guide');
+renderEntries(cardGuide,cards);
+const powerTitle=document.createElement('h3');powerTitle.textContent='Piratas · habilidades avanzadas';
+const powerIntro=document.createElement('p');powerIntro.textContent='Si activan esta variante, usa el poder al ganar una baza con ese pirata. Solo Harry puede activarlo en la última baza de la ronda.';
+cardGuide.append(powerTitle,powerIntro);
+renderEntries(cardGuide,piratePowers);
 if (!synth) {
   autoVoice.disabled = true;
   guide.querySelector('#read-status').disabled = true;

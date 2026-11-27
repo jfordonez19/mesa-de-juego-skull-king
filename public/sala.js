@@ -40,6 +40,35 @@ async function roomRequest(action,code,extra={}){
   if(!res.ok||data.error)throw Error(data.error||'No se pudo conectar con la sala.');
   return data;
 }
+function roomWhiteRule(panel,data){
+  const box=document.createElement('details');
+  box.className='room-rule';
+  box.innerHTML='<summary>Cartas en blanco · regla de la mesa</summary><p class="current-rule"></p>';
+  let field,feedback;
+  if(data.host){
+    const form=document.createElement('form');
+    form.innerHTML='<label>Efecto acordado<textarea maxlength="500" rows="3" placeholder="Ejemplo: la blanca cuenta como pirata."></textarea></label><small>Déjalo vacío para jugar sin cartas en blanco. Registren en el marcador las bazas y los puntos que correspondan.</small><button>Guardar regla</button><p role="status"></p>';
+    box.append(form);field=form.querySelector('textarea');feedback=form.querySelector('[role=status]');
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const button=form.querySelector('button');button.disabled=true;
+      try{
+        const next=await roomRequest('whiteRule',data.code,{rule:field.value,previous:panel.dataset.whiteRule});
+        field.value=next.whiteRule;show(next.whiteRule);feedback.textContent='Regla guardada para toda la sala.';
+      }catch(error){feedback.textContent=error.message;}
+      finally{button.disabled=false;}
+    };
+  }
+  panel.append(box);
+  function show(rule=''){
+    const previous=panel.dataset.whiteRule;
+    if(field&&(previous===undefined||field.value===previous))field.value=rule;
+    panel.dataset.whiteRule=rule;
+    box.querySelector('.current-rule').textContent=rule||'Sin regla de mesa. Las cartas en blanco quedan fuera del mazo.';
+    if(document.querySelector('#guide')?.open)refreshWhiteHelp();
+  }
+  show(data.whiteRule);return show;
+}
 function roomLobby(data){
   const view=++roomView;
   const mine=data.players.find(p=>p.me);
@@ -48,11 +77,13 @@ function roomLobby(data){
   const panel=app.querySelector('.sala'),form=panel.querySelector('form'),alert=panel.querySelector('[role=alert]'),status=panel.querySelector('[role=status]');
   const start=panel.querySelector('#start-room'),leave=panel.querySelector('#leave-room');
   const options=form.querySelector('.crew-options');
+  const showRule=roomWhiteRule(panel,data);
   const live=()=>view===roomView&&panel.isConnected;
   form.elements.alias.value=mine.alias;
   panel.querySelector('.room-code').textContent=data.code;
   options.innerHTML=captains.map((name,i)=>'<button type="button" data-skin="'+i+'"><img src="crew/'+i+'.webp" alt="">'+escapeHTML(name)+'</button>').join('');
   function paint(){
+    showRule(data.whiteRule);
     panel.querySelector('ul').innerHTML=data.players.map((p,i)=>'<li>'+escapeHTML(p.skin===null?'Jugador '+(i+1):p.alias+' · '+captains[p.skin])+(p.me?' (tú)':'')+' — '+(p.skin===null?'eligiendo':'listo')+'</li>').join('');
     for(const b of options.children){
       const i=Number(b.dataset.skin);
@@ -101,6 +132,7 @@ function sharedBoard(data){
   const panel=app.querySelector('.shared'),board=panel.querySelector('.board'),notice=panel.querySelector('[role=alert]');
   const live=()=>view===roomView && panel.isConnected;
   panel.querySelector('.room-role').textContent=(data.host?'Administrador':'Jugador')+' · Sala '+data.code;
+  const showRule=roomWhiteRule(panel,data);
   let busy=false,seen=data.game?.results.length??0;
   function totals(g,i){return g.results.reduce((sum,r,k)=>sum+games.skullKing.score(k+1,r.players[i]),0);}
   function button(action,label,value,disabled=false){
@@ -171,7 +203,7 @@ function sharedBoard(data){
     const old=data;
     if(!busy&&!document.hidden)try{
       const next=await roomRequest('read',data.code);
-      if(live()&&!busy&&data===old&&next.game?.version!==old.game?.version){data=next;paint();}
+      if(live()&&!busy&&data===old){showRule(next.whiteRule);data=next;if(next.game?.version!==old.game?.version)paint();}
     }catch{if(live())notice.textContent='Reconectando con la sala…';}
     if(live()&&data.game?.phase!=='done')setTimeout(poll,1800);
   }

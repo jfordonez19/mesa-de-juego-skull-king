@@ -42,8 +42,8 @@ main{padding-bottom:100px}#guide-button{position:fixed;z-index:4;bottom:max(15px
 </details>
 <button id="guide-button" type="button" aria-label="Ayuda de Skull King" hidden><b>!</b> Ayuda</button>
 <dialog id="guide" aria-labelledby="guide-title"><div class="guide-head"><img src="cronista.webp" alt=""><div><small>Narradora de Skull King</small><h2 id="guide-title">La Cronista del Faro</h2></div><button id="close-guide" aria-label="Cerrar ayuda">×</button></div>
-<nav class="guide-tabs"><button data-guide-tab="resumen">Cómo va la ronda</button><button data-guide-tab="cartas">Quién vence a quién</button><button data-guide-tab="puntos">Cómo se puntúa</button></nav><div data-guide-page="resumen"><h3>Cómo va la partida</h3><p id="guide-status"></p><button id="read-status">Escuchar resumen</button>
-<label class="voice-switch"><input type="checkbox" id="auto-voice"> Narrar las rondas en voz alta</label><small id="voice-info"></small></div><div data-guide-page="cartas" hidden><h3>Cartas · ¿Quién vence a quién?</h3><p>Elige una carta para consultar su efecto.</p><div id="card-guide"></div></div><div data-guide-page="puntos" hidden><h3>Reglas de la mesa</h3><div id="topics"></div><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener">Reglamento del editor</a></div></dialog></main>
+<nav class="guide-tabs"><button data-guide-tab="resumen">Cómo va la ronda</button><button data-guide-tab="cartas">Cartas y habilidades</button><button data-guide-tab="puntos">Cómo se puntúa</button></nav><div data-guide-page="resumen"><h3>Cómo va la partida</h3><p id="guide-status"></p><button id="read-status">Escuchar resumen</button>
+<label class="voice-switch"><input type="checkbox" id="auto-voice"> Narrar las rondas en voz alta</label><small id="voice-info"></small></div><div data-guide-page="cartas" hidden><h3>Cartas y habilidades</h3><p>Elige una carta para consultar su efecto.</p><h4>Cartas en blanco · regla de tu mesa</h4><p id="white-rule-help"></p><div id="card-guide"></div></div><div data-guide-page="puntos" hidden><h3>Reglas de la mesa</h3><div id="topics"></div><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener">Reglamento del editor</a></div></dialog></main>
 <link rel="stylesheet" href="sala.css"><script src="sala.js"></script><script src="bitacora.js"></script><script src="rondas.js"></script>
 <script>
 const games = {
@@ -133,11 +133,18 @@ function playerLabel(match,index){
  const c=match.crew?.[index];
  return c ? match.names[index]+' · '+(c.alias||captains[c.skin]) : match.names[index];
 }
+let localWhiteRule='';
 function setup() {
   app.innerHTML = '<section><h2>Nueva partida</h2><p>Escribe los nombres de los jugadores en el orden en que están sentados. El primero reparte al empezar.</p><form id="setup"><div class="names">' +
     nameFields.map(crewCard).join('') +
     '</div><div class="actions"><button type="button" id="add" ' + (nameFields.length === games.skullKing.maxPlayers ? 'disabled' : '') + '>Agregar jugador</button><button type="button" id="remove" ' + (nameFields.length <= 2 ? 'disabled' : '') + '>Quitar último</button><button class="primary">Empezar partida</button></div><p class="error" role="alert"></p></form></section>' + history();
   const form = document.querySelector('#setup');
+  const ruleLabel=document.createElement('label');
+  ruleLabel.textContent='Cartas en blanco · regla opcional';
+  const ruleField=document.createElement('textarea');
+  ruleField.maxLength=500;ruleField.placeholder='Ejemplo: quien juegue una blanca elige quién abre la siguiente baza.';
+  ruleField.value=localWhiteRule;ruleLabel.append(ruleField);form.prepend(ruleLabel);
+  ruleField.oninput=()=>{localWhiteRule=ruleField.value;};
   form.oninput = e => {
     const i=e.target.dataset.alias;
     if(i!==undefined) choices[i].alias=e.target.value;
@@ -178,7 +185,8 @@ function setup() {
       form.querySelector('.error').textContent = 'Escribe un nombre distinto para cada jugador.';
       return;
     }
-    const match = {id: crypto.randomUUID(), game:selectedGame, created:Date.now(), names, crew:choices.slice(0,names.length).map(c=>({...c,alias:c.alias.trim()})), results:[], draft:null};
+    const match = {id: crypto.randomUUID(), game:selectedGame, whiteRule:localWhiteRule.trim(), created:Date.now(), names, crew:choices.slice(0,names.length).map(c=>({...c,alias:c.alias.trim()})), results:[], draft:null};
+    localWhiteRule='';
     state.matches.push(match);
     openMatch(match.id);
     announceRound();
