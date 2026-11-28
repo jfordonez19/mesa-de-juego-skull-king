@@ -220,6 +220,8 @@ function render() {
   const complete = round > game.rounds;
   const existing = match.results[round-1];
   const saved = existing ?? (complete ? null : roundDraft(match));
+  let morgan=saved?.morgan===true;
+  let target=trickTotal(round,morgan);
   const leaderboard = ranking(match);
   const best = leaderboard[0].total;
   const winners = leaderboard.filter(player => player.total === best).map(player => player.name);
@@ -233,10 +235,11 @@ function render() {
     match.names.map((name,index) => {
       const data = saved?.players[index] ?? {};
       return '<div class="player"><h3>' + (match.crew ? '<img class="mini" alt="" src="crew/'+match.crew[index].skin+'.webp">' : '') + escapeHTML(playerLabel(match,index)) + (existing ? ' <span class="score">' + format(game.score(round,data)) + '</span>' : '') + '</h3><div class="fields">' +
-        numberField('Apuesta','bid',data.bid,0,round,'–') + numberField('Bazas ganadas','won',data.won,0,round,'–') + numberField('Bono (pts)','bonus',data.bonus,-999,999) +
+        numberField('Apuesta','bid',data.bid,0,round,'–') + numberField('Bazas ganadas','won',data.won,0,target,'–') + numberField('Bono (pts)','bonus',data.bonus,-999,999) +
         '</div>' + (addingAdjustment || data.adjustment ? '<div class="counter">' + numberField('Ajuste de puntos','adjustment',data.adjustment,-999,999) + '</div>' : '<input type="hidden" name="adjustment" value="0">') + '</div>';
     }).join('') +
-    '<div class="counter">' + numberField(match.names.length === 2 ? 'Bazas anuladas o de la mano ficticia' : 'Bazas anuladas','unclaimed',saved?.unclaimed,0,round) +
+    (existing?'':'<button type="button" id="review-morgan">'+morganLabel(morgan)+'</button>')+
+    '<div class="counter">' + numberField(match.names.length === 2 ? 'Bazas anuladas o de la mano ficticia' : 'Bazas anuladas','unclaimed',saved?.unclaimed,0,target) +
     '</div><small id="count" role="status"></small><div class="actions"><button class="primary">' + (existing ? 'Guardar corrección' : 'Guardar ronda') + '</button>' +
     (addingAdjustment ? '' : '<button type="button" id="adjust">Mostrar ajustes</button>') +
     (existing ? '<button type="button" id="back">' + (set ? 'Ver resultado final' : 'Volver a la ronda actual') + '</button>' : '') +
@@ -269,16 +272,24 @@ function render() {
   function read() {
     const values = new FormData(form);
     const fields = ['bid','won','bonus','adjustment'].map(field => values.getAll(field));
-    return {phase:'review',lockedBids,alliances:pairs,players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),corrected:Boolean(saved.players[index].corrected),loot:lootPoints(pairs,index,hits()),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
+    return {phase:'review',morgan,lockedBids,alliances:pairs,players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),corrected:Boolean(saved.players[index].corrected),loot:lootPoints(pairs,index,hits()),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
   }
   function track() {
     const data = read();
     const sum = data.players.reduce((total, player) => total + Number(player.won), Number(data.unclaimed));
-    document.querySelector('#count').textContent = 'Bazas registradas: ' + sum + ' de ' + round;
+    document.querySelector('#count').textContent = 'Bazas registradas: ' + sum + ' de ' + target;
     if (!existing) { match.draft = data; save(); }
     return sum;
   }
   form.oninput = track;
+  const toggle=form.querySelector('#review-morgan');
+  if(toggle)toggle.onclick=()=>{
+    if(morgan&&track()>round){form.querySelector('.error').textContent='Revisa las bazas adicionales antes de deshacer Morgan.';return;}
+    morgan=!morgan;target=trickTotal(round,morgan);
+    toggle.textContent=morganLabel(morgan);
+    form.querySelectorAll('[name=won],[name=unclaimed]').forEach(input=>input.max=target);
+    form.querySelector('.error').textContent='';track();announcePlay(morganSpeech(round,morgan));
+  };
   const adjust = document.querySelector('#adjust');
   if (adjust) adjust.onclick = () => {
     form.querySelectorAll('input[type=hidden][name=adjustment]').forEach(hidden=>{
@@ -296,7 +307,7 @@ function render() {
     const data = read();
     const error = form.querySelector('.error');
     if (data.players.some(player => player.bid === '' || player.won === '')) { error.textContent = 'Completa la apuesta y las bazas ganadas de cada jugador.'; return; }
-    if (track() !== round) { error.textContent = 'Las bazas ganadas y las anuladas deben sumar ' + round + '.'; return; }
+    if (track() !== target) { error.textContent = 'Las bazas ganadas y las anuladas deben sumar ' + target + '.'; return; }
     data.players = data.players.map(player => Object.fromEntries(Object.entries(player).map(([field,value]) => [field,field==="cards"?value:Number(value)])));
     data.unclaimed = Number(data.unclaimed);
     match.results[round-1] = data;

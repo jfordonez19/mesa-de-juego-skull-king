@@ -191,10 +191,11 @@ function sharedBoard(data){
       }
       return;
     }
+    const target=trickTotal(g.round,g.morgan);
     const me=data.players.findIndex(p=>p.me);
     const title={bids:'Apuestas',tricks:'Bazas',done:'Clasificación final'}[g.phase];
     const match={game:'skullKing',results:g.results,crew:data.players.map(p=>({skin:p.skin,alias:captains[p.skin]})),names:data.players.map(p=>p.alias)};
-    board.dataset.briefing=g.phase==='done'?'Partida finalizada. Consulta la clasificación.':'Ronda '+g.round+' de diez. '+title+'. Reparte '+data.players[(g.round-1)%data.players.length].alias+'. '+g.moves.length+' de '+g.round+' bazas registradas.';
+    board.dataset.briefing=g.phase==='done'?'Partida finalizada. Consulta la clasificación.':'Ronda '+g.round+' de diez. '+title+'. Reparte '+data.players[(g.round-1)%data.players.length].alias+'. '+g.moves.length+' de '+target+' bazas registradas.';
     board.dataset.briefing+=' '+standingsSpeech(ranking(match));
     if(spokenGame)narrateEvents(match.names,g.announcements,spokenGame.version);
     spokenGame=g;
@@ -223,10 +224,14 @@ function sharedBoard(data){
       html+='<h3>'+sorted.filter(s=>s.score===sorted[0].score).map(s=>escapeHTML(s.p.alias)).join(' y ')+' · '+sorted[0].score+' pts</h3>';
     }else{
       html+='<p>Reparte '+escapeHTML(data.players[(g.round-1)%seats.length].alias)+' · '+g.round+ (g.round===1?' carta':' cartas')+' por persona</p>';
-      if(g.phase==='tricks')html+='<div class="mobile-bazas"><span class="sr-only">Bazas</span><b>'+g.moves.length+' de '+g.round+' bazas jugadas</b></div>';
+      if(g.phase==='tricks')html+='<div class="mobile-bazas"><span class="sr-only">Bazas</span><b>'+g.moves.length+' de '+target+' bazas jugadas</b></div>';
+      if(g.phase==='tricks'){
+        if(g.morgan)html+='<p>Morgan activa · '+target+' bazas</p>';
+        if(data.host)html+=button('morgan',morganLabel(g.morgan),'',g.morgan&&g.moves.length>g.round);
+      }
       html+='<h3>'+title+'</h3>';
       for(const {p,i} of seats){
-        const canWin=data.host&&g.phase==='tricks'&&g.moves.length<g.round;
+        const canWin=data.host&&g.phase==='tricks'&&g.moves.length<target;
         const tag=canWin?'button':'div';
         html+='<'+tag+' class="trick-player" '+(canWin?'data-action="win" data-value="'+i+'"':'')+'>'+pennant(p.skin)+'<img class="mini" src="crew/'+p.skin+'.webp" alt=""><span>'+escapeHTML(p.alias)+' · '+escapeHTML(captains[p.skin])+(p.me?' (tú)':'')+'</span><b class="parchment">'+wins[i]+' de '+(g.bids[i]??'—')+'</b></'+tag+'>';
         if(i===me)html+=bidControls;
@@ -234,17 +239,17 @@ function sharedBoard(data){
     }
     if(data.host && g.phase==='bids')html+=button('lock','Cerrar apuestas y empezar bazas','',g.bids.some(n=>n===null));
     if(data.host && g.phase==='tricks'){
-      if(g.moves.length<g.round)html+=button('win','Baza anulada',-1);
+      if(g.moves.length<target)html+=button('win','Baza anulada',-1);
       if(g.moves.length)html+=button('undo','Deshacer última baza','');
       const wonMoves=g.moves.map((winner,move)=>({winner,move})).filter(m=>m.winner>=0);
       if(wonMoves.length){
         html+='<details class="captures"><summary>Añadir capturas</summary><label>Baza<select name="captureMove">'+wonMoves.map(({winner,move})=>'<option value="'+move+'">Baza '+(move+1)+' · '+escapeHTML(data.players[winner].alias)+'</option>').join('')+'</select></label><p class="capture-list"></p><div class="actions"></div></details>';
       }
-      if(g.moves.length===g.round)html+=allianceEditor(match.names,pairs,hits);
-      if(g.moves.length===g.round)html+='<form class="close-round"><details open><summary>Revisar puntos y bonos</summary><p>Las capturas ya están incluidas. Añade aquí otros bonos o ajustes.</p>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono adicional<input type="number" name="b'+i+'" min="-10000" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label><p class="score-line"></p></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
+      if(g.moves.length===target)html+=allianceEditor(match.names,pairs,hits);
+      if(g.moves.length===target)html+='<form class="close-round"><details open><summary>Revisar puntos y bonos</summary><p>Las capturas ya están incluidas. Añade aquí otros bonos o ajustes.</p>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono adicional<input type="number" name="b'+i+'" min="-10000" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label><p class="score-line"></p></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
     }
     html+='</section><section class="room-ranking"><h2>Clasificación</h2><button type="button" data-action="readTable">Escuchar clasificación</button><p>'+g.results.length+' de 10 rondas guardadas</p><ol>'+[...seats].sort((a,b)=>b.score-a.score).map(({p,score})=>'<li>'+pennant(p.skin)+'<span>'+escapeHTML(p.alias)+' · '+escapeHTML(captains[p.skin])+'</span><strong>'+score+' pts</strong></li>').join('')+'</ol>';
-    if(!data.host&&g.phase==='tricks'&&g.moves.length===g.round){
+    if(!data.host&&g.phase==='tricks'&&g.moves.length===target){
       html+=allianceEditor(match.names,pairs,hits,false)+'<h3>Tus puntos provisionales</h3><p>'+scoreLine(g.round,{bid:g.bids[me],won:wins[me],bonus:points(me),loot:lootPoints(pairs,me,hits),adjustment:0})+'</p>';
     }
     if(g.results.length)html+='<details><summary>Resultados por ronda</summary>'+g.results.map((r,k)=>'<h3>Ronda '+(k+1)+'</h3>'+r.players.map((p,i)=>'<p>'+escapeHTML(data.players[i].alias)+' · Apuesta '+p.bid+' · Bazas '+p.won+' · '+scoreLine(k+1,p)+'</p>').join('')).join('')+'</details>';
@@ -300,6 +305,7 @@ function sharedBoard(data){
     if(unpair){const [winner,ally]=data.game.alliances[Number(unpair.dataset.unpair)];send('alliance',{winner,ally,remove:true});return;}
     const b=e.target.closest('[data-action]');if(!b)return;
     const action=b.dataset.action;
+    if(action==='morgan'){send(action,{active:!data.game.morgan});return;}
     if(action==='readTable'){speakGuide(standingsSpeech(data.players.map((p,i)=>({name:p.alias,total:totals(data.game,i)})).sort((a,b)=>b.total-a.total)));return;}
     if(action==='capture'){send(action,{move:Number(board.querySelector('.captures select').value),card:Number(b.dataset.value)});return;}
     if(action==='correctBid'){

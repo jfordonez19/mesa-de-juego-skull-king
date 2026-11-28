@@ -48,6 +48,7 @@ function captureSpeech(name,card,removed=false){
 function narrateEvents(names,events,version){
   for(const event of events??[]){
     if(event.version<=version)continue;
+    if(event.action==='morgan')announcePlay(morganSpeech(event.round,event.active));
     if(event.action==='win')announcePlay(trickSpeech(names,event.winner,event.move));
     if(event.action==='capture')announcePlay(captureSpeech(names[event.winner],event.card,event.removed));
     if(event.action==='undo')announcePlay('Se deshizo la última baza.');
@@ -86,6 +87,7 @@ function refreshWhiteHelp(){
   guide.querySelector('#white-rule-help').textContent=rule||'Sin regla de mesa. Dejen las cartas en blanco fuera del mazo o úsenlas como repuesto.';
 }
 const cards = [
+  ['Morgan · carta blanca de la mesa', 'Cuando se juega Morgan, cada jugador roba dos cartas del mazo. Todos participan en dos bazas adicionales. Registra a Morgan una vez en esa ronda. Las apuestas y la puntuación de la apuesta de cero siguen usando el número original de la ronda.'],
   ['Cartas en blanco · personalizables', 'La mesa puede darles un efecto propio. Acuerden cuándo se activa, quién gana si hay empate y si cambia los puntos. Consulten arriba la regla vigente. La bandera blanca impresa identifica una carta de Escape.'],
   ['Cartas del 1 al 14', 'Si solo hay cartas numeradas del palo de salida, gana la mayor. Por ejemplo, un 5 amarillo supera a un 14 verde cuando manda amarillo. Si tienes amarillo, debes seguirlo al jugar una numerada. Siempre puedes elegir una especial.'],
   ['Los cuatro 14 · bonos', 'Al ganar una baza con un 14 de color entre las cartas capturadas, anota 10 de bono por cada uno. El 14 negro vale 20. Puedes capturar tu propio 14. El bono cuenta si aciertas tu apuesta de la ronda.'],

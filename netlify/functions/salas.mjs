@@ -13,6 +13,7 @@ function captureBonus(game,seat){
     ? sum+(game.captures?.[index]??[]).reduce((n,card)=>n+capturePoints[card],0)
     : sum,0);
 }
+const trickTotal=(round,morgan)=>round+(morgan===true?2:0);
 function changeGame(room, me, body) {
   const game=room.game;
   const admin=me.token===room.host;
@@ -37,7 +38,12 @@ function changeGame(room, me, body) {
     if(!admin)return fail('Se requiere el rol administrador.',403);
     if(body.version!==game.version)return fail('El tablero cambió. Revisa los datos antes de continuar.');
     if(body.action==='lock' && game.phase==='bids' && game.bids.every(n=>n!==null))game.phase='tricks';
-    else if(body.action==='win' && game.phase==='tricks' && game.moves.length<game.round && integer(body.winner,-1,room.players.length-1)){
+    else if(body.action==='morgan' && game.phase==='tricks'){
+      if(typeof body.active!=='boolean'||(!body.active&&game.moves.length>game.round))return fail('Deshaz primero las bazas adicionales.');
+      if(Boolean(game.morgan)!==body.active)narration={action:'morgan',active:body.active,round:game.round};
+      game.morgan=body.active;
+    }
+    else if(body.action==='win' && game.phase==='tricks' && game.moves.length<trickTotal(game.round,game.morgan) && integer(body.winner,-1,room.players.length-1)){
       narration={action:'win',winner:body.winner,move:game.moves.length};game.moves.push(body.winner);
     }
     else if(body.action==='undo' && game.phase==='tricks' && game.moves.length){narration={action:'undo'};game.moves.pop();if(game.captures)delete game.captures[game.moves.length];}
@@ -60,13 +66,13 @@ function changeGame(room, me, body) {
       if(remove){if(index<0)return fail('Esa alianza ya se retiró.');pairs.splice(index,1);}
       else{if(pairs.length>=2)return fail('Ya se registraron las dos cartas de Botín.');pairs.push([winner,ally]);}
     }
-    else if(body.action==='close' && game.phase==='tricks' && game.moves.length===game.round){
+    else if(body.action==='close' && game.phase==='tricks' && game.moves.length===trickTotal(game.round,game.morgan)){
       if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,-10000,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
       const hits=game.bids.map((bid,i)=>bid===game.moves.filter(w=>w===i).length);
       const alliances=game.alliances??[];
-      game.results.push({alliances,players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),loot:20*alliances.filter(pair=>pair.includes(i)&&pair.every(j=>hits[j])).length,adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
+      game.results.push({morgan:!!game.morgan,alliances,players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),loot:20*alliances.filter(pair=>pair.includes(i)&&pair.every(j=>hits[j])).length,adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
       if(game.round===10)game.phase='done';
-      else{game.round++;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];delete game.captures;delete game.alliances;}
+      else{game.round++;delete game.morgan;game.phase='bids';game.bids.fill(null);game.corrected=game.bids.map(()=>false);game.moves=[];delete game.captures;delete game.alliances;}
     }else return fail('Esta acción no está disponible.');
   }
   game.version++;
@@ -141,15 +147,15 @@ export default async function handler(req) {
         if(!room.game){
           if(body.action!=='sync' || token!==room.host)return fail('El administrador debe sincronizar la partida anterior.');
           const history=body.history;
-          if(!Array.isArray(history)||history.length>10||!history.every((r,k)=>r&&Array.isArray(r.players)&&r.players.length===room.players.length&&r.players.every(p=>p&&integer(p.bid,0,k+1)&&integer(p.won,0,k+1)&&integer(p.bonus,-10000,10000)&&integer(p.adjustment,-10000,10000))&&integer(r.unclaimed,0,k+1)&&r.players.reduce((n,p)=>n+p.won,r.unclaimed)===k+1))return fail('No se pudo validar el historial de esta sala.',400);
-          const g=room.game=freshGame(room);g.results=history.map(r=>({players:r.players.map(({bid,won,bonus,adjustment})=>({bid,won,bonus,adjustment})),unclaimed:r.unclaimed}));g.round=Math.min(10,history.length+1);if(history.length===10)g.phase='done';
+          if(!Array.isArray(history)||history.length>10||!history.every((r,k)=>r&&Array.isArray(r.players)&&r.players.length===room.players.length&&r.players.every(p=>p&&integer(p.bid,0,k+1)&&integer(p.won,0,trickTotal(k+1,r.morgan))&&integer(p.bonus,-10000,10000)&&integer(p.adjustment,-10000,10000))&&integer(r.unclaimed,0,trickTotal(k+1,r.morgan))&&r.players.reduce((n,p)=>n+p.won,r.unclaimed)===trickTotal(k+1,r.morgan)))return fail('No se pudo validar el historial de esta sala.',400);
+          const g=room.game=freshGame(room);g.results=history.map(r=>({morgan:r.morgan===true,players:r.players.map(({bid,won,bonus,adjustment})=>({bid,won,bonus,adjustment})),unclaimed:r.unclaimed}));g.round=Math.min(10,history.length+1);if(history.length===10)g.phase='done';
           const d=body.draft;
           if(d && g.phase!=='done' && Array.isArray(d.players)&&d.players.length===room.players.length){
             g.bids=d.players.map(p=>p&&p.bid!==''&&integer(Number(p.bid),0,g.round)?Number(p.bid):null);
             if(d.phase!=='bids'&&g.bids.every(n=>n!==null)){
-              g.phase='tricks';
-              if(Array.isArray(d.moves)&&d.moves.length<=g.round&&d.moves.every(i=>integer(i,-1,room.players.length-1)))g.moves=d.moves;
-              else{const moves=d.players.flatMap((p,i)=>Array(integer(Number(p.won),0,g.round)?Number(p.won):0).fill(i));moves.push(...Array(integer(Number(d.unclaimed),0,g.round)?Number(d.unclaimed):0).fill(-1));if(moves.length<=g.round)g.moves=moves;}
+              g.phase='tricks';g.morgan=d.morgan===true;
+              if(Array.isArray(d.moves)&&d.moves.length<=trickTotal(g.round,g.morgan)&&d.moves.every(i=>integer(i,-1,room.players.length-1)))g.moves=d.moves;
+              else{const moves=d.players.flatMap((p,i)=>Array(integer(Number(p.won),0,trickTotal(g.round,g.morgan))?Number(p.won):0).fill(i));moves.push(...Array(integer(Number(d.unclaimed),0,trickTotal(g.round,g.morgan))?Number(d.unclaimed):0).fill(-1));if(moves.length<=trickTotal(g.round,g.morgan))g.moves=moves;}
             }
           }
         }else{const error=changeGame(room,me,body);if(error)return error;}
