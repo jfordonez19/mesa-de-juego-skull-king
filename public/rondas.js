@@ -7,6 +7,18 @@ function roundDraft(match){
   if(!match.draft) match.draft={phase:'bids',players:match.names.map(()=>({bid:'',won:'',bonus:0,adjustment:0})),unclaimed:0};
   return match.draft;
 }
+function bidCorrection(player,index,round){
+  if(player.corrected)return '<small>Corrección de apuesta utilizada</small>';
+  const options=Array.from({length:round+1},(_,bid)=>'<button type="button" data-correct-seat="'+index+'" data-new-bid="'+bid+'" '+(bid===Number(player.bid)?'disabled':'')+'>'+bid+'</button>');
+  return '<details><summary>Corregir apuesta</summary><p>Elige la nueva apuesta. Tienes un cambio en esta ronda.</p><div class="rounds">'+options.join('')+'</div></details>';
+}
+function correctLocalBid(player,bid,round,name){
+  if(player.corrected||!Number.isInteger(bid)||bid<0||bid>round||bid===Number(player.bid))return false;
+  if(!window.confirm('¿Cambiar la apuesta de '+name+' de '+player.bid+' a '+bid+'? Este es su único cambio en esta ronda.'))return false;
+  player.bid=bid;
+  player.corrected=true;
+  return true;
+}
 function liveRound(match,round,host){
   const d=roundDraft(match);
   const bidding=d.phase==='bids';
@@ -20,7 +32,7 @@ function liveRound(match,round,host){
     (bidding?'':'<div class="mobile-bazas"><span class="sr-only">Bazas</span><b>'+moves.length+' de '+round+' bazas jugadas</b></div>')+
     d.players.map((p,i)=>bidding?
       '<div class="player"><h3>'+portrait(i)+escapeHTML(playerLabel(match,i))+'</h3><div class="rounds">'+Array.from({length:round+1},(_,n)=>'<button type="button" data-player="'+i+'" data-bid="'+n+'" aria-pressed="'+(String(n)===String(p.bid))+'">'+n+'</button>').join('')+'</div></div>':
-      '<button class="trick-player" data-win="'+i+'" '+(moves.length>=round?'disabled':'')+'>'+portrait(i)+'<span>'+escapeHTML(playerLabel(match,i))+'</span><b class="parchment">'+p.won+' de '+p.bid+'</b></button>').join('')+
+      '<button class="trick-player" data-win="'+i+'" '+(moves.length>=round?'disabled':'')+'>'+portrait(i)+'<span>'+escapeHTML(playerLabel(match,i))+'</span><b class="parchment">'+p.won+' de '+p.bid+'</b></button>'+bidCorrection(p,i,round)).join('')+
     (bidding?'':'<p role="status">'+moves.length+' de '+round+' bazas registradas</p><div class="actions"><button data-extra '+(moves.length>=round?'disabled':'')+'>'+(match.names.length===2?'Anulada / mano ficticia':'Baza anulada')+'</button><button data-undo '+(!moves.length?'disabled':'')+'>Deshacer última</button></div>')+
     '<div class="actions"><button class="primary" data-next '+((bidding?d.players.some(p=>p.bid===''):moves.length!==round)?'disabled':'')+'>'+(bidding?'Confirmar apuestas':'Revisar puntos y bonos')+'</button><button data-manual>Anotar al final</button></div></section>';
   if(!bidding&&moves.some(i=>i>=0)){
@@ -46,11 +58,16 @@ function liveRound(match,round,host){
   host.onclick=e=>{
     const b=e.target.closest('button');
     if(!b||b.disabled)return;
+    if(b.hasAttribute('data-correct-seat')){
+      const i=Number(b.dataset.correctSeat);
+      if(correctLocalBid(d.players[i],Number(b.dataset.newBid),round,match.names[i]))refresh();
+      return;
+    }
     if(b.hasAttribute('data-bid')) d.players[Number(b.dataset.player)].bid=Number(b.dataset.bid);
     else if(b.hasAttribute('data-next')||b.hasAttribute('data-manual')){
       if(bidding && b.hasAttribute('data-next')){
         d.phase='live';d.players.forEach(p=>p.won=0);
-      }else{ d.phase='review';save();render();return; }
+      }else{ d.lockedBids=d.players.map(p=>!bidding||p.bid!=='');d.phase='review';save();render();return; }
     }else{
       const undo=b.hasAttribute('data-undo');
       const index=undo?moves.pop():b.hasAttribute('data-extra')?-1:Number(b.dataset.win);

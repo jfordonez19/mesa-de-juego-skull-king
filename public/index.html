@@ -250,11 +250,26 @@ function render() {
     return;
   }
   const form = document.querySelector('#score');
+  const lockedBids=saved.lockedBids??saved.players.map(p=>p.bid!==''&&p.bid!=null);
+  if(!existing){
+    form.querySelectorAll('.player').forEach((row,i)=>{
+      if(!lockedBids[i])return;
+      row.querySelector('[name=bid]').readOnly=true;
+      row.querySelector('.fields').insertAdjacentHTML('afterend',bidCorrection(saved.players[i],i,round));
+    });
+    form.addEventListener('click',event=>{
+      const button=event.target.closest('[data-correct-seat]');if(!button)return;
+      const i=Number(button.dataset.correctSeat);
+      if(correctLocalBid(match.draft.players[i],Number(button.dataset.newBid),round,match.names[i])){
+        save();render();
+      }
+    });
+  }
   const {breakdown,pairs,hits}=addBonusPickers(form,saved,round,match.names);
   function read() {
     const values = new FormData(form);
     const fields = ['bid','won','bonus','adjustment'].map(field => values.getAll(field));
-    return {phase:'review',alliances:pairs,players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),loot:lootPoints(pairs,index,hits()),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
+    return {phase:'review',lockedBids,alliances:pairs,players:match.names.map((_, index) => ({...Object.fromEntries(fields.map((entries,i) => [['bid','won','bonus','adjustment'][i],entries[index]])),corrected:Boolean(saved.players[index].corrected),loot:lootPoints(pairs,index,hits()),cards:[...breakdown[index]]})),unclaimed:values.get('unclaimed')};
   }
   function track() {
     const data = read();
