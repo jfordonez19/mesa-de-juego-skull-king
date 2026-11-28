@@ -52,5 +52,8 @@ function battleResult(match, round, data) {
       oscillator.connect(gain); gain.connect(sound.destination); oscillator.start(t); oscillator.stop(t+.46);
     } catch {}
   }
-  dialog.onclose=()=>{clearTimeout(timer);sound?.close().catch(()=>{});dialog.remove();animateStandings(match);if(autoVoice.checked)speakGuide(summary+'. '+briefing());};
+  const best=Math.max(...ships.map(s=>s.points));
+  const winners=ships.flatMap((s,i)=>s.points===best?[match.names[i]]:[]);
+  announcePlay((winners.length===1?'Ganó la ronda ':'Empataron en la ronda ')+round+', '+winners.join(' y ')+', con '+best+' puntos. '+standingsSpeech(ranking(match)));
+  dialog.onclose=()=>{clearTimeout(timer);sound?.close().catch(()=>{});dialog.remove();animateStandings(match);};
 }

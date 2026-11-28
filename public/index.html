@@ -43,7 +43,7 @@ main{padding-bottom:100px}#guide-button{position:fixed;z-index:4;bottom:max(15px
 <button id="guide-button" type="button" aria-label="Ayuda de Skull King" hidden><b>!</b> Ayuda</button>
 <dialog id="guide" aria-labelledby="guide-title"><div class="guide-head"><img src="cronista.webp" alt=""><div><small>Narradora de Skull King</small><h2 id="guide-title">La Cronista del Faro</h2></div><button id="close-guide" aria-label="Cerrar ayuda">×</button></div>
 <nav class="guide-tabs"><button data-guide-tab="resumen">Cómo va la ronda</button><button data-guide-tab="cartas">Cartas y habilidades</button><button data-guide-tab="puntos">Cómo se puntúa</button></nav><div data-guide-page="resumen"><h3>Cómo va la partida</h3><p id="guide-status"></p><button id="read-status">Escuchar resumen</button>
-<label class="voice-switch"><input type="checkbox" id="auto-voice"> Narrar las rondas en voz alta</label><small id="voice-info"></small></div><div data-guide-page="cartas" hidden><h3>Cartas y habilidades</h3><p>Elige una carta para consultar su efecto.</p><h4>Cartas en blanco · regla de tu mesa</h4><p id="white-rule-help"></p><div id="card-guide"></div></div><div data-guide-page="puntos" hidden><h3>Reglas de la mesa</h3><div id="topics"></div><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener">Reglamento del editor</a></div></dialog></main>
+<label class="voice-switch"><input type="checkbox" id="auto-voice"> Narrar bazas, capturas y clasificación</label><small id="voice-info"></small></div><div data-guide-page="cartas" hidden><h3>Cartas y habilidades</h3><p>Elige una carta para consultar su efecto.</p><h4>Cartas en blanco · regla de tu mesa</h4><p id="white-rule-help"></p><div id="card-guide"></div></div><div data-guide-page="puntos" hidden><h3>Reglas de la mesa</h3><div id="topics"></div><a href="https://www.grandpabecksgames.com/pages/skull-king" target="_blank" rel="noopener">Reglamento del editor</a></div></dialog></main>
 <link rel="stylesheet" href="sala.css"><script src="sala.js"></script><script src="bitacora.js"></script><script src="rondas.js"></script>
 <script>
 const games = {
@@ -224,7 +224,7 @@ function render() {
   const best = leaderboard[0].total;
   const winners = leaderboard.filter(player => player.total === best).map(player => player.name);
   const set = match.results.length === game.rounds;
-  const controls = '<section><h2>Clasificación</h2><p>' + match.results.length + ' de ' + game.rounds + ' rondas guardadas</p><ol>' + leaderboard.map(player => '<li data-standing>' + pennant(match.crew?.[player.index]?.skin??player.index) + '<span>'+ escapeHTML(player.name) + '</span> <strong class="score">' + player.total + ' pts</strong></li>').join('') + '</ol><nav aria-label="Rondas" class="rounds">' +
+  const controls = '<section><h2>Clasificación</h2><button type="button" id="read-table">Escuchar clasificación</button><p>' + match.results.length + ' de ' + game.rounds + ' rondas guardadas</p><ol>' + leaderboard.map(player => '<li data-standing>' + pennant(match.crew?.[player.index]?.skin??player.index) + '<span>'+ escapeHTML(player.name) + '</span> <strong class="score">' + player.total + ' pts</strong></li>').join('') + '</ol><nav aria-label="Rondas" class="rounds">' +
     Array.from({length:Math.min(next,game.rounds)},(_,index) => '<button type="button" data-round="' + (index+1) + '" aria-label="Ronda ' + (index+1) + '"' + (round === index+1 ? ' aria-current="step"' : '') + '>' + (index+1) + '</button>').join('') +
     '</nav><div class="actions"><button id="menu">Inicio y partidas</button></div></section>';
   const result = complete ? '<section><h2>Podio final</h2><p>' + (winners.length === 1 ? 'Ganó ' : 'Empate entre ') + '<strong>' + escapeHTML(winners.join(', ')) + '</strong> con ' + best + ' puntos.</p>' + podium(match,leaderboard) + '<button class="primary" id="new">Nueva partida</button></section>' : '';
@@ -242,6 +242,7 @@ function render() {
     (existing ? '<button type="button" id="back">' + (set ? 'Ver resultado final' : 'Volver a la ronda actual') + '</button>' : '') +
     '</div><p class="error" role="alert"></p></form></section>';
   app.innerHTML = '<div class="board"><div>' + result + entry + '</div>' + controls + '</div>';
+  document.querySelector('#read-table').onclick=()=>speakGuide(standingsSpeech(leaderboard));
   document.querySelector('#menu').onclick = () => openMatch(null);
   if (complete) { document.querySelector('#rematch').onclick=()=>rematch(match,Number(document.querySelector('#dealer').value)); document.querySelector('#new').onclick = () => openMatch(null); return; }
   if(!existing && ['bids','live'].includes(saved.phase)){

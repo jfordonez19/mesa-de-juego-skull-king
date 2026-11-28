@@ -3,8 +3,8 @@ const guideButton = document.querySelector('#guide-button');
 const guideStatus = document.querySelector('#guide-status');
 const autoVoice = document.querySelector('#auto-voice');
 const synth = window.speechSynthesis;
-let currentSpeech;
-try { autoVoice.checked = localStorage.getItem('mesa-narracion') === 'on'; } catch {}
+
+try { autoVoice.checked = localStorage.getItem('mesa-narracion') !== 'off'; } catch {}
 const topics = [
   ['¿Qué es una baza?', 'Cada persona juega una carta. Esas cartas forman una baza. Antes de jugar la ronda, cada persona dice cuántas bazas cree que ganará. El objetivo es acertar esa cantidad, incluso si apuesta cero.'],
   ['¿Debo seguir el color?', 'Si abren con una amarilla y tienes una amarilla, debes seguir ese color cuando juegues una carta numerada. También puedes jugar una especial. Si te falta el color de salida, puedes jugar otra numerada, incluida una negra de triunfo.'],
@@ -19,23 +19,51 @@ function briefing() {
   if (!m || !selectedGame) return 'Elige los jugadores y sus capitanes. En la primera ronda recibirán una carta cada uno.';
   const done = m.results.length;
   const table = ranking(m);
-  const first = table.filter(p => p.total === table[0].total);
-  const leaders = first.map(p => p.name).join(', ');
-  const lead = (first.length > 1 ? 'Empatan en el primer puesto ' : 'Lidera ') + leaders + ' con ' + first[0].total + ' puntos.';
+  const lead = standingsSpeech(table);
   if (done === games[m.game].rounds) return 'Partida finalizada. ' + lead;
   const round = done + 1;
-  return 'Ronda ' + round + ' de diez. Reparte ' + m.names[done % m.names.length] + '. Cada jugador recibe ' + round + (round === 1 ? ' carta.' : ' cartas.') + (done ? ' ' + lead : '');
+  return 'Ronda ' + round + ' de diez. Reparte ' + m.names[done % m.names.length] + '. Cada jugador recibe ' + round + (round === 1 ? ' carta.' : ' cartas.') + ' ' + lead;
 }
-function speakGuide(line) {
+function standingsSpeech(table){
+  const ranks=['Primer','Segundo','Tercer','Cuarto','Quinto','Sexto','Séptimo','Octavo'];
+  const lines=['Clasificación.'];
+  for(let i=0;i<table.length;){
+    let end=i+1;
+    while(end<table.length&&table[end].total===table[i].total)end++;
+    for(const player of table.slice(i,end))lines.push(ranks[i]+' puesto'+(end-i>1?' compartido':'')+', '+player.name+', con '+player.total+' puntos.');
+    i=end;
+  }
+  return lines.join(' ');
+}
+function announcePlay(line){
+  if(autoVoice.checked)speakGuide(line,true);
+}
+function trickSpeech(names,winner,move){
+  return winner<0?'Baza '+(move+1)+' anulada.':names[winner]+' ganó la baza '+(move+1)+'.';
+}
+function captureSpeech(name,card,removed=false){
+  const cards=['un catorce de color','el catorce negro','una sirena con un pirata','un pirata con el Skull King','al Skull King con una sirena'];
+  return removed?'Se retiró la captura de '+name+': '+cards[card]+'.':name+' capturó '+cards[card]+'.';
+}
+function narrateEvents(names,events,version){
+  for(const event of events??[]){
+    if(event.version<=version)continue;
+    if(event.action==='win')announcePlay(trickSpeech(names,event.winner,event.move));
+    if(event.action==='capture')announcePlay(captureSpeech(names[event.winner],event.card,event.removed));
+    if(event.action==='undo')announcePlay('Se deshizo la última baza.');
+  }
+}
+function speakGuide(line,queue=false) {
   if (!synth || !window.SpeechSynthesisUtterance) return;
   preview?.pause();
-  synth.cancel();
-  currentSpeech = new SpeechSynthesisUtterance(line);
-  currentSpeech.lang = 'es-CO';
+  if(!queue)synth.cancel();
   const voices = synth.getVoices().filter(v => /^es\b/i.test(v.lang));
   const voice = voices.find(v => /Paulina|Monica|Mónica|Sabina|Elvira|Helena|Dalia|Salomé/i.test(v.name)) || voices.find(v => v.lang === 'es-CO') || voices[0];
-  if (voice) currentSpeech.voice = voice;
-  synth.speak(currentSpeech);
+  for(const phrase of line.split(/(?<=[.!?])\s+/)){
+    const speech=new SpeechSynthesisUtterance(phrase);
+    speech.lang='es-CO';if(voice)speech.voice=voice;
+    synth.speak(speech);
+  }
 }
 function announceRound() {
   if (autoVoice.checked) speakGuide(briefing());

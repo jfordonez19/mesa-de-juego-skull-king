@@ -17,6 +17,7 @@ function changeGame(room, me, body) {
   const game=room.game;
   const admin=me.token===room.host;
   const seat=room.players.indexOf(me);
+  let narration;
   if(body.round!==game.round || game.phase==='done')return fail('La ronda cambió. Actualiza el tablero.');
   if(body.action==='bid'||body.action==='correctBid'){
     if(!integer(body.bid,0,game.round))return fail('Elige una apuesta válida.',400);
@@ -36,13 +37,16 @@ function changeGame(room, me, body) {
     if(!admin)return fail('Se requiere el rol administrador.',403);
     if(body.version!==game.version)return fail('El tablero cambió. Revisa los datos antes de continuar.');
     if(body.action==='lock' && game.phase==='bids' && game.bids.every(n=>n!==null))game.phase='tricks';
-    else if(body.action==='win' && game.phase==='tricks' && game.moves.length<game.round && integer(body.winner,-1,room.players.length-1))game.moves.push(body.winner);
-    else if(body.action==='undo' && game.phase==='tricks' && game.moves.length){game.moves.pop();if(game.captures)delete game.captures[game.moves.length];}
+    else if(body.action==='win' && game.phase==='tricks' && game.moves.length<game.round && integer(body.winner,-1,room.players.length-1)){
+      narration={action:'win',winner:body.winner,move:game.moves.length};game.moves.push(body.winner);
+    }
+    else if(body.action==='undo' && game.phase==='tricks' && game.moves.length){narration={action:'undo'};game.moves.pop();if(game.captures)delete game.captures[game.moves.length];}
     else if(body.action==='capture' && game.phase==='tricks'){
       const {move,card}=body;
       if(!integer(move,0,game.moves.length-1)||game.moves[move]<0||!integer(card,-1,capturePoints.length-1))return fail('Selecciona una baza ganada y una captura válida.',400);
       game.captures??={};
       const cards=game.captures[move]??=[];
+      narration={action:'capture',winner:game.moves[move],card:card===-1?cards.at(-1):card,removed:card===-1||body.remove===true};
       if(body.action==='capture' && body.remove===true && card>=0){
         const index=cards.lastIndexOf(card);if(index<0)return fail('Esa captura ya está en cero.');cards.splice(index,1);
       }else if(card===-1){if(!cards.length)return fail('No hay capturas para deshacer.');cards.pop();}
@@ -66,6 +70,10 @@ function changeGame(room, me, body) {
     }else return fail('Esta acción no está disponible.');
   }
   game.version++;
+  if(narration){
+    game.announcements??=[];game.announcements.push({...narration,version:game.version});
+    if(game.announcements.length>128)game.announcements.shift();
+  }
 }
 function visible(room, token, code) {
   return {code,whiteRule:room.whiteRule??'',started:room.started,game:room.game??null,host:room.host===token,players:room.players.map(({token:key,pass,...seat})=>({...seat,me:key===token}))};

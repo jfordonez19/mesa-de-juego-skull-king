@@ -176,7 +176,7 @@ function sharedBoard(data){
   panel.querySelector('.room-role').textContent=(data.host?'Administrador':'Jugador')+' · Sala '+data.code;
   const showRule=roomWhiteRule(panel,data);
   roomExitControls(panel,data);
-  let busy=false,seen=data.game?.results.length??0;
+  let busy=false,seen=data.game?.results.length??0,spokenGame=data.game;
   function totals(g,i){return g.results.reduce((sum,r,k)=>sum+games.skullKing.score(k+1,r.players[i]),0);}
   function button(action,label,value,disabled=false){
     return '<button type="button" data-action="'+action+'" data-value="'+value+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
@@ -193,8 +193,11 @@ function sharedBoard(data){
     }
     const me=data.players.findIndex(p=>p.me);
     const title={bids:'Apuestas',tricks:'Bazas',done:'Clasificación final'}[g.phase];
-    const match={game:'skullKing',crew:data.players.map(p=>({skin:p.skin,alias:p.alias})),names:data.players.map(p=>p.alias)};
+    const match={game:'skullKing',results:g.results,crew:data.players.map(p=>({skin:p.skin,alias:captains[p.skin]})),names:data.players.map(p=>p.alias)};
     board.dataset.briefing=g.phase==='done'?'Partida finalizada. Consulta la clasificación.':'Ronda '+g.round+' de diez. '+title+'. Reparte '+data.players[(g.round-1)%data.players.length].alias+'. '+g.moves.length+' de '+g.round+' bazas registradas.';
+    board.dataset.briefing+=' '+standingsSpeech(ranking(match));
+    if(spokenGame)narrateEvents(match.names,g.announcements,spokenGame.version);
+    spokenGame=g;
     let bidControls='';
     if(g.phase==='bids'&&g.bids[me]===null){
       bidControls+='<h3>Tu apuesta</h3><p>¿Cuántas bazas vas a ganar?</p><div class="rounds">'+Array.from({length:g.round+1},(_,n)=>'<button data-action="bid" data-value="'+n+'" aria-pressed="'+(g.bids[me]===n)+'">'+n+'</button>').join('')+'</div>';
@@ -240,7 +243,7 @@ function sharedBoard(data){
       if(g.moves.length===g.round)html+=allianceEditor(match.names,pairs,hits);
       if(g.moves.length===g.round)html+='<form class="close-round"><details open><summary>Revisar puntos y bonos</summary><p>Las capturas ya están incluidas. Añade aquí otros bonos o ajustes.</p>'+data.players.map((p,i)=>'<fieldset><legend>'+escapeHTML(p.alias)+'</legend><label>Bono adicional<input type="number" name="b'+i+'" min="0" max="10000" value="0" required></label><label>Ajuste<input type="number" name="a'+i+'" min="-10000" max="10000" value="0" required></label><p class="score-line"></p></fieldset>').join('')+'</details><button class="primary">Guardar ronda</button></form>';
     }
-    html+='</section><section class="room-ranking"><h2>Clasificación</h2><p>'+g.results.length+' de 10 rondas guardadas</p><ol>'+[...seats].sort((a,b)=>b.score-a.score).map(({p,score})=>'<li>'+pennant(p.skin)+'<span>'+escapeHTML(p.alias)+' · '+escapeHTML(captains[p.skin])+'</span><strong>'+score+' pts</strong></li>').join('')+'</ol>';
+    html+='</section><section class="room-ranking"><h2>Clasificación</h2><button type="button" data-action="readTable">Escuchar clasificación</button><p>'+g.results.length+' de 10 rondas guardadas</p><ol>'+[...seats].sort((a,b)=>b.score-a.score).map(({p,score})=>'<li>'+pennant(p.skin)+'<span>'+escapeHTML(p.alias)+' · '+escapeHTML(captains[p.skin])+'</span><strong>'+score+' pts</strong></li>').join('')+'</ol>';
     if(!data.host&&g.phase==='tricks'&&g.moves.length===g.round){
       html+=allianceEditor(match.names,pairs,hits,false)+'<h3>Tus puntos provisionales</h3><p>'+scoreLine(g.round,{bid:g.bids[me],won:wins[me],bonus:points(me),loot:lootPoints(pairs,me,hits),adjustment:0})+'</p>';
     }
@@ -297,6 +300,7 @@ function sharedBoard(data){
     if(unpair){const [winner,ally]=data.game.alliances[Number(unpair.dataset.unpair)];send('alliance',{winner,ally,remove:true});return;}
     const b=e.target.closest('[data-action]');if(!b)return;
     const action=b.dataset.action;
+    if(action==='readTable'){speakGuide(standingsSpeech(data.players.map((p,i)=>({name:p.alias,total:totals(data.game,i)})).sort((a,b)=>b.total-a.total)));return;}
     if(action==='capture'){send(action,{move:Number(board.querySelector('.captures select').value),card:Number(b.dataset.value)});return;}
     if(action==='correctBid'){
       const me=data.players.findIndex(p=>p.me);

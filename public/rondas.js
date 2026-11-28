@@ -40,6 +40,7 @@ function liveRound(match,round,host){
       if(delta>0){cards.push(card);player.cards.push(card);}
       else{cards.splice(cards.lastIndexOf(card),1);player.cards.splice(player.cards.lastIndexOf(card),1);}
       player.bonus=Number(player.bonus)+delta*bonusCards[card][1];draw();save();
+      announcePlay(captureSpeech(match.names[moves[select.value]],card,delta<0));
     };
   }
   host.onclick=e=>{
@@ -62,6 +63,7 @@ function liveRound(match,round,host){
         delete d.captureMoves[moves.length];
       }
       if(!undo)moves.push(index);
+      announcePlay(undo?'Se deshizo la última baza.':trickSpeech(match.names,index,moves.length-1));
       if(index===-1)d.unclaimed+=undo?-1:1;
       else d.players[index].won+=undo?-1:1;
     }
@@ -113,6 +115,7 @@ function addBonusPickers(form,saved,round,names){
       const k=Number(b.dataset.card),delta=Number(b.dataset.step);
       if(delta>0)cards.push(k);else cards.splice(cards.lastIndexOf(k),1);
       input.value=Number(input.value)+delta*bonusCards[k][1];
+      announcePlay(captureSpeech(names[i],k,delta<0));
       box.querySelector('.counts').innerHTML=captureCounters(cards);update();form.oninput();
     };
   });
