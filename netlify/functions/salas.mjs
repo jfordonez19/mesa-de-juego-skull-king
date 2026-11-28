@@ -61,7 +61,7 @@ function changeGame(room, me, body) {
       else{if(pairs.length>=2)return fail('Ya se registraron las dos cartas de Botín.');pairs.push([winner,ally]);}
     }
     else if(body.action==='close' && game.phase==='tricks' && game.moves.length===game.round){
-      if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,0,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
+      if(!Array.isArray(body.extras)||body.extras.length!==room.players.length||!body.extras.every(e=>e&&integer(e.bonus,-10000,10000)&&integer(e.adjustment,-10000,10000)))return fail('Revisa los bonos y ajustes.',400);
       const hits=game.bids.map((bid,i)=>bid===game.moves.filter(w=>w===i).length);
       const alliances=game.alliances??[];
       game.results.push({alliances,players:game.bids.map((bid,i)=>({bid,won:game.moves.filter(n=>n===i).length,bonus:body.extras[i].bonus+captureBonus(game,i),loot:20*alliances.filter(pair=>pair.includes(i)&&pair.every(j=>hits[j])).length,adjustment:body.extras[i].adjustment})),captures:game.moves.map((winner,i)=>({winner,cards:game.captures?.[i]??[]})),unclaimed:game.moves.filter(n=>n===-1).length});
@@ -141,7 +141,7 @@ export default async function handler(req) {
         if(!room.game){
           if(body.action!=='sync' || token!==room.host)return fail('El administrador debe sincronizar la partida anterior.');
           const history=body.history;
-          if(!Array.isArray(history)||history.length>10||!history.every((r,k)=>r&&Array.isArray(r.players)&&r.players.length===room.players.length&&r.players.every(p=>p&&integer(p.bid,0,k+1)&&integer(p.won,0,k+1)&&integer(p.bonus,0,10000)&&integer(p.adjustment,-10000,10000))&&integer(r.unclaimed,0,k+1)&&r.players.reduce((n,p)=>n+p.won,r.unclaimed)===k+1))return fail('No se pudo validar el historial de esta sala.',400);
+          if(!Array.isArray(history)||history.length>10||!history.every((r,k)=>r&&Array.isArray(r.players)&&r.players.length===room.players.length&&r.players.every(p=>p&&integer(p.bid,0,k+1)&&integer(p.won,0,k+1)&&integer(p.bonus,-10000,10000)&&integer(p.adjustment,-10000,10000))&&integer(r.unclaimed,0,k+1)&&r.players.reduce((n,p)=>n+p.won,r.unclaimed)===k+1))return fail('No se pudo validar el historial de esta sala.',400);
           const g=room.game=freshGame(room);g.results=history.map(r=>({players:r.players.map(({bid,won,bonus,adjustment})=>({bid,won,bonus,adjustment})),unclaimed:r.unclaimed}));g.round=Math.min(10,history.length+1);if(history.length===10)g.phase='done';
           const d=body.draft;
           if(d && g.phase!=='done' && Array.isArray(d.players)&&d.players.length===room.players.length){

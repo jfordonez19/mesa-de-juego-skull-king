@@ -233,7 +233,7 @@ function render() {
     match.names.map((name,index) => {
       const data = saved?.players[index] ?? {};
       return '<div class="player"><h3>' + (match.crew ? '<img class="mini" alt="" src="crew/'+match.crew[index].skin+'.webp">' : '') + escapeHTML(playerLabel(match,index)) + (existing ? ' <span class="score">' + format(game.score(round,data)) + '</span>' : '') + '</h3><div class="fields">' +
-        numberField('Apuesta','bid',data.bid,0,round,'–') + numberField('Bazas ganadas','won',data.won,0,round,'–') + numberField('Bono (pts)','bonus',data.bonus,0,999) +
+        numberField('Apuesta','bid',data.bid,0,round,'–') + numberField('Bazas ganadas','won',data.won,0,round,'–') + numberField('Bono (pts)','bonus',data.bonus,-999,999) +
         '</div>' + (addingAdjustment || data.adjustment ? '<div class="counter">' + numberField('Ajuste de puntos','adjustment',data.adjustment,-999,999) + '</div>' : '<input type="hidden" name="adjustment" value="0">') + '</div>';
     }).join('') +
     '<div class="counter">' + numberField(match.names.length === 2 ? 'Bazas anuladas o de la mano ficticia' : 'Bazas anuladas','unclaimed',saved?.unclaimed,0,round) +
